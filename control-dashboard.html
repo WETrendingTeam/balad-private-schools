@@ -6637,7 +6637,7 @@ function studentClassList(){
   return selectedSchool==="secondary" ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR] : BALAD_PRIMARY_CLASSES;
 }
 function studentPlacementList(className){
-  if(selectedSchool!=="secondary") return BALAD_PRIMARY_ARMS;
+  if(selectedSchool!=="secondary") return ["Whole class"];
   if(/^SS [123]$/i.test(className||"")) return BALAD_SENIOR_DEPARTMENTS;
   return ["Whole class"];
 }
@@ -6755,7 +6755,7 @@ window.downloadStudentTemplate=function(){
     "Passport Photo URL":"",
     "School":selectedSchool==="secondary"?"College":"Nursery & Primary",
     "Class":cls,
-    "Arm":selectedSchool==="secondary"?"":(placement||"A"),
+    "Arm":"",
     "Department":selectedSchool==="secondary"&&/^SS [123]$/i.test(cls)?(placement||"Science"):""
   }];
   const ws=XLSX.utils.json_to_sheet(rows);
@@ -6807,7 +6807,7 @@ function validateStudentImportRows(raw){
     const address=rowValue(row,["Address","Home Address"]);
     const photo=rowValue(row,["Passport Photo URL","Photo URL","Passport URL"]);
     const cls=canonStudentClass(rowValue(row,["Class","Class Name"])||studentClassSelection.className);
-    const arm=rowValue(row,["Arm"])||((selectedSchool!=="secondary"&&studentClassSelection.placement!=="Whole class")?studentClassSelection.placement:"");
+    const arm=selectedSchool==="secondary"?rowValue(row,["Arm"]):"";
     const dept=rowValue(row,["Department"])||((selectedSchool==="secondary"&&/^SS [123]$/i.test(cls)&&studentClassSelection.placement!=="Whole class")?studentClassSelection.placement:"");
     const errors=[];
     if(!name)errors.push("Student name missing");
@@ -6816,7 +6816,6 @@ function validateStudentImportRows(raw){
     const normalizedCls=canonStudentClass(cls);
     if(!expectedClasses.includes(normalizedCls.toLowerCase()))errors.push("Invalid class");
     if(selectedSchool!=="secondary"){
-      if(!["A","B"].includes(arm.toUpperCase()))errors.push("Primary students must use Arm A or B");
       if(dept)errors.push("Department is not used in Nursery & Primary");
     }else if(/^SS [123]$/i.test(cls)){
       if(!BALAD_SENIOR_DEPARTMENTS.map(x=>x.toLowerCase()).includes(dept.toLowerCase()))errors.push("SS1–SS3 requires Science, Arts or Commercial");
@@ -6827,7 +6826,7 @@ function validateStudentImportRows(raw){
     const key=admission.toLowerCase();
     if(key&&(existingAdmissions.has(key)||batchAdmissions.has(key)))errors.push("Duplicate admission number");
     if(key)batchAdmissions.add(key);
-    return {row:i+2,name,admission,gender,dob,guardian,phone,whatsapp,email,address,photo,school:selectedSchool,className:normalizedCls,arm:arm.toUpperCase(),department:dept,errors};
+    return {row:i+2,name,admission,gender,dob,guardian,phone,whatsapp,email,address,photo,school:selectedSchool,className:normalizedCls,arm:selectedSchool==="secondary"?arm.toUpperCase():"",department:dept,errors};
   });
 }
 
@@ -6885,7 +6884,7 @@ function refreshQuickStudentPlacement(){
   const arm=document.getElementById("studentArm");
   const dept=document.getElementById("studentDepartment");
   if(selectedSchool!=="secondary"){
-    arm.closest(".field").style.display="block";dept.closest(".field").style.display="none";arm.innerHTML='<option value="">Select arm</option>'+BALAD_PRIMARY_ARMS.map(x=>`<option value="${x}">${x}</option>`).join("");
+    arm.closest(".field").style.display="none";dept.closest(".field").style.display="none";arm.value="";
   }else if(/^SS [123]$/i.test(cls)){
     arm.closest(".field").style.display="none";dept.closest(".field").style.display="block";dept.innerHTML='<option value="">Select department</option>'+BALAD_SENIOR_DEPARTMENTS.map(x=>`<option value="${x}">${x}</option>`).join("");
   }else{
@@ -6900,7 +6899,7 @@ window.createStudent=async function(){
     if(!cls){toast("Class is required.");return;}
     const photo=document.getElementById("studentPhoto")?.files?.[0];
     const passportUrl=photo?await fileToDataURL(photo):"";
-    const r=await worker("create_student",{student:{slotCode:val("studentSlot").toUpperCase(),school:selectedSchool,studentName:name,admissionNumber:admission,className:cls,arm:selectedSchool!=="secondary"?val("studentArm"):"",department:selectedSchool==="secondary"&&/^SS [123]$/i.test(cls)?val("studentDepartment"):"",gender:val("studentGender"),dateOfBirth:val("studentDob"),guardianName:val("guardianName"),guardianPhone:val("guardianPhone"),guardianWhatsApp:val("guardianWhatsapp"),passportUrl}});
+    const r=await worker("create_student",{student:{slotCode:val("studentSlot").toUpperCase(),school:selectedSchool,studentName:name,admissionNumber:admission,className:cls,arm:"",department:selectedSchool==="secondary"&&/^SS [123]$/i.test(cls)?val("studentDepartment"):"",gender:val("studentGender"),dateOfBirth:val("studentDob"),guardianName:val("guardianName"),guardianPhone:val("guardianPhone"),guardianWhatsApp:val("guardianWhatsapp"),passportUrl}});
     closeModal("studentModal");toast(`Student created. Result Access Code: ${r.student?.resultAccessCode||"created"}`);await loadStudents();loadSummary();
   }catch(e){toast(e.message||"Unable to create student.");}
 };
@@ -8001,9 +8000,9 @@ function refreshControlEditPlacement(){
   const dept=document.getElementById("editStudentDepartment");
   if(!arm||!dept)return;
   if(school!=="secondary"){
-    arm.closest(".field").style.display="";
+    arm.closest(".field").style.display="none";
     dept.closest(".field").style.display="none";
-    arm.value=controlEditingStudent?.arm||"";
+    arm.value="";
   }else if(/^SS [123]$/i.test(cls)){
     arm.closest(".field").style.display="none";
     dept.closest(".field").style.display="";
@@ -8064,7 +8063,7 @@ window.saveStudentEdit=async function(){
       guardianEmail:val("editGuardianEmail"),
       address:val("editStudentAddress"),
       school,
-      arm:school==="secondary"?"":val("editStudentArm"),
+      arm:"",
       department:school==="secondary"&&/^SS [123]$/i.test(cls)?val("editStudentDepartment"):""
     };
     await worker("update_student",{studentId:id,updates});

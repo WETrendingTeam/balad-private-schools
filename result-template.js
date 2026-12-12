@@ -28,26 +28,21 @@
   text('.title-sub', section==='primary' ? '' : (section==='junior' ? 'JUNIOR SECONDARY SCHOOL' : 'SENIOR SECONDARY SCHOOL'));
 
   setInfo('SESSION', payload.session || student.session || '—');
-  setInfo('TERM', payload.term || '—');
+  setInfo('TERM', ({first:'FIRST TERM',second:'SECOND TERM',third:'THIRD TERM'})[String(payload.term||'').toLowerCase()] || payload.term || '—');
   setInfo('NAME OF STUDENT', student.studentName || student.name || '—');
   setInfo('ADMISSION NO.', student.admissionNumber || '—');
   setInfo('CLASS', student.className || '—');
   setInfo('GENDER', student.gender || '—');
   setInfo('AGE', student.age || '—');
-  const attendanceValue = typeof student.attendance === 'object' && student.attendance
-    ? (Number.isFinite(Number(student.attendance.present)) && Number.isFinite(Number(student.attendance.opened)) && Number(student.attendance.opened) > 0
-      ? Math.round(Number(student.attendance.present) / Number(student.attendance.opened) * 100) + '%'
-      : '—')
-    : (student.attendance || '—');
-  setInfo('ATTENDANCE', attendanceValue);
+  setInfo('ATTENDANCE', typeof student.attendance==='string' ? student.attendance : (student.attendance?.summary || student.attendance?.percentage || '—'));
   setInfo('NO. IN CLASS', student.classNumber || '—');
-  setInfo('NO. TIMES SCHOOL OPENED', student.timesSchoolOpened || student.schoolOpened || '—');
-  setInfo('NO. TIMES PRESENT', student.timesPresent || '—');
-  setInfo('NO. TIMES ABSENT', student.timesAbsent || '—');
-  setInfo('NEXT TERM BEGINS', payload.nextTerm || '—');
+  setInfo('NO. TIMES SCHOOL OPENED', student.timesSchoolOpened || student.schoolOpened || student.schoolDays || student.daysSchoolOpened || '—');
+  setInfo('NO. TIMES PRESENT', student.timesPresent ?? student.presentDays ?? student.daysPresent ?? '—');
+  setInfo('NO. TIMES ABSENT', student.timesAbsent ?? student.absentDays ?? student.daysAbsent ?? '—');
+  setInfo('NEXT TERM BEGINS', payload.nextTerm || student.nextTerm || student.nextTermBegins || '—');
 
   const photo = document.querySelector('.photo-box');
-  if(photo && (student.passportUrl || student.passport)) photo.innerHTML='<img src="'+esc(student.passportUrl || student.passport)+'" alt="Student Photo">';
+  if(photo && (student.photo || student.passportUrl || student.passport || student.photoUrl || student.studentPhoto)) photo.innerHTML='<img src="'+esc(student.photo || student.passportUrl || student.passport || student.photoUrl || student.studentPhoto)+'" alt="Student Photo">';
 
   const table=document.querySelector('.academic');
   if(table){
@@ -76,12 +71,42 @@
   if(summary[2]) summary[2].textContent=!isFirst && cumulative.length?cumAvg.toFixed(2)+'%':'—';
 
   const comments=document.querySelectorAll('.comment p');
-  if(comments[0]) comments[0].textContent=payload.teacherRemark || '—';
-  if(comments[1]) comments[1].textContent=payload.principalComment || '—';
+  if(comments[0]) comments[0].textContent=student.teacherRemark || student.classTeacherRemark || payload.teacherRemark || '—';
+  if(comments[1]) {
+    const heading=comments[1].parentElement?.querySelector('h3')?.textContent.toLowerCase() || '';
+    comments[1].textContent=heading.includes('principal')
+      ? (payload.principalComment || student.principalComment || '—')
+      : (payload.headTeacherComment || student.headTeacherComment || payload.principalComment || student.principalComment || '—');
+  }
   const resumption=document.querySelector('.resumption-box');
-  if(resumption) resumption.innerHTML='<b>Resumption Date:</b> '+esc(payload.resumptionDate || '—');
+  if(resumption) resumption.innerHTML='<b>Resumption Date:</b> '+esc(payload.resumptionDate || student.resumptionDate || payload.nextTerm || student.nextTerm || '—');
   const principal=document.querySelector('.principal-name');
-  if(principal && payload.principalName) principal.textContent='PRINCIPAL: '+payload.principalName;
+  if(principal && payload.principalName) principal.textContent=(section==='primary'?'HEAD TEACHER: ':'PRINCIPAL: ')+payload.principalName;
+
+  // Fill the existing report-card rating grids from each student's saved assessments.
+  function assessmentMap(value){
+    if(value && typeof value==='object' && !Array.isArray(value)) return value;
+    const out={};
+    String(value||'').split(/\r?\n|,/).forEach(line=>{
+      const m=line.match(/^\s*(.*?)\s*[:=]\s*([ABCD])\s*$/i);
+      if(m) out[m[1].trim().toLowerCase()]=m[2].toUpperCase();
+    });
+    return out;
+  }
+  function fillAssessment(box, value){
+    if(!box) return;
+    const map=assessmentMap(value);
+    box.querySelectorAll('tr').forEach(row=>{
+      const area=row.querySelector('.area') || row.querySelector('td:first-child');
+      if(!area) return;
+      const key=area.textContent.trim().toLowerCase();
+      const rating=String(map[key] || map[area.textContent.trim()] || '').toUpperCase();
+      [...row.querySelectorAll('td')].slice(1).forEach((cell,index)=>{cell.textContent=['A','B','C','D'][index]===rating?'✓':'';});
+    });
+  }
+  const assessmentBoxes=[...document.querySelectorAll('.lower .box')].filter(box=>box.querySelector('table'));
+  fillAssessment(assessmentBoxes.find(box=>box.querySelector('.box-title')?.textContent.toLowerCase().includes('psychomotor')), student.psychomotor || student.psychomotorSkills || payload.psychomotor);
+  fillAssessment(assessmentBoxes.find(box=>box.querySelector('.box-title')?.textContent.toLowerCase().includes('affective')), student.affective || student.affectiveAreas || student.affectiveSkills || payload.affective);
 
   document.title=school+' Result';
   document.querySelectorAll('.toolbar strong').forEach(x=>x.textContent=section==='primary'?'BALAD PRIMARY RESULT':section==='junior'?'BALAD JUNIOR RESULT':'BALAD SENIOR RESULT');

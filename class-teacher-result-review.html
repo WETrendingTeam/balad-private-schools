@@ -341,9 +341,9 @@ td.name,th.name{text-align:left}
 <div class="field">
 <label>TERM</label>
 <select id="termSelect">
-<option>FIRST TERM</option>
-<option>SECOND TERM</option>
-<option>THIRD TERM</option>
+<option value="first">FIRST TERM</option>
+<option value="second">SECOND TERM</option>
+<option value="third">THIRD TERM</option>
 </select>
 </div>
 <button class="primary" id="loadBtn">Load Class Result</button>
@@ -367,24 +367,27 @@ td.name,th.name{text-align:left}
 <strong id="resultStatus">Not Loaded</strong>
 </div>
 </section>
-<section class="review-card" id="subjectRegisterPanel" style="margin-bottom:16px;display:none">
-  <div class="review-head"><div><h3>Class Subject Register</h3><p>Only Control or the assigned Class Teacher can change this list. One subject per line. “Other” is excluded.</p></div></div>
-  <div class="field"><label>DEPARTMENT / STREAM (required for SS1–SS3)</label><input id="subjectDepartment" type="text" placeholder="Science, Arts or Commercial"></div>
-  <div class="field"><label>REGISTERED SUBJECTS</label><textarea id="subjectRegisterText" rows="8" style="width:100%;padding:12px;border:1px solid #ccd5d0;border-radius:8px" placeholder="Enter one subject per line"></textarea></div>
-  <button class="primary" id="saveSubjectRegisterBtn" type="button">Save Subject List</button>
-  <span id="subjectRegisterCount" style="margin-left:10px"></span>
+<section class="card" id="subjectRegisterCard" style="margin-bottom:18px">
+<h2>Registered Subjects</h2>
+<p class="note">The registered subject list determines the expected subject count and completion status. For SS classes, save a separate list for each department. Changing a list does not delete previously saved scores.</p>
+<div class="controls" style="grid-template-columns:1fr 2fr">
+<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
+<div><label for="registeredSubjects">Subjects (one subject per line)</label><textarea id="registeredSubjects" rows="7" style="width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font:14px Arial"></textarea></div>
+</div>
+<div class="actions" style="margin-top:10px"><button class="secondary" id="loadRegisterBtn" type="button">Load Register</button><button class="secondary" id="saveRegisterBtn" type="button">Save Subject Register</button></div>
+<div class="note" id="registerStatus" aria-live="polite"></div>
 </section>
-<section class="review-card" id="classResultDetailsPanel" style="margin-bottom:16px;display:none">
-  <div class="review-head"><div><h3>Class Result Details</h3><p>These details are saved once and applied to every student's result for the selected class, term and session.</p></div></div>
-  <div class="grid">
-    <div class="field"><label>NEXT TERM BEGINS</label><input id="classNextTerm" type="text" placeholder="e.g. 12 January 2027"></div>
-    <div class="field"><label>RESUMPTION DATE</label><input id="classResumptionDate" type="text" placeholder="e.g. 12 January 2027"></div>
-    <div class="field"><label>CLASS TEACHER'S REMARK</label><input id="classTeacherRemark" type="text" placeholder="Enter class teacher's remark"></div>
-    <div class="field"><label>PRINCIPAL'S COMMENT</label><input id="classPrincipalComment" type="text" placeholder="Enter principal's comment"></div>
-    <div class="field"><label>PRINCIPAL'S NAME</label><input id="classPrincipalName" type="text" placeholder="Enter principal's name"></div>
-  </div>
-  <button class="primary" id="saveClassResultDetailsBtn" type="button">Save Class Result Details</button>
-  <span id="classResultDetailsStatus" style="margin-left:10px"></span>
+<section class="card" id="sharedResultSettings" style="margin-bottom:18px">
+<h2>Shared Result Comments and Dates</h2>
+<p class="note">The Head Teacher's comment is shared across this class. The Principal's comment, Principal's name and next-term/resumption date are shared across the school for the selected term and session.</p>
+<div class="detail-grid">
+<div class="detail" style="grid-column:1/-1"><label for="headTeacherCommentInput">Head Teacher's Comment — this class</label><textarea id="headTeacherCommentInput" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail" style="grid-column:1/-1"><label for="principalCommentInput">Principal's Comment — whole school</label><textarea id="principalCommentInput" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail"><label for="principalNameInput">Principal's Name</label><input id="principalNameInput" type="text" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
+<div class="detail"><label for="nextTermInput">Next Term Begins</label><input id="nextTermInput" type="text" placeholder="e.g. 12 January 2027" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
+<div class="detail"><label for="resumptionDateInput">Resumption Date</label><input id="resumptionDateInput" type="text" placeholder="e.g. 12 January 2027" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
+</div>
+<div class="actions" style="margin-top:10px"><button class="secondary" id="saveSharedSettings" type="button">Save Shared Comments and Dates</button><span class="note" id="sharedSettingsStatus" aria-live="polite"></span></div>
 </section>
 <section class="review-card">
 <div class="review-head">
@@ -440,6 +443,12 @@ td.name,th.name{text-align:left}
 <div class="detail"><b>Term:</b> <span id="modalTerm">—</span></div>
 <div class="detail"><b>Average:</b> <span id="modalAverage">—</span></div>
 </div>
+<div class="detail-grid" style="margin:12px 0">
+<div class="detail" style="grid-column:1/-1"><label for="studentTeacherRemark">Class Teacher's Remark (individual student)</label><textarea id="studentTeacherRemark" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail"><label for="studentAffective">Affective Areas</label><textarea id="studentAffective" rows="3" placeholder="One per line, e.g. Punctuality: A" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail"><label for="studentPsychomotor">Psychomotor Skills</label><textarea id="studentPsychomotor" rows="3" placeholder="One per line, e.g. Handwriting: B" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div style="grid-column:1/-1;text-align:right"><button class="secondary" id="saveStudentAssessment" type="button">Save Student Assessment</button><span id="assessmentStatus" class="note" aria-live="polite"></span></div>
+</div>
 <div class="table-wrap">
 <table class="detail-table">
 <thead>
@@ -459,7 +468,7 @@ td.name,th.name{text-align:left}
 </div>
 <script>
 const API_URL =
-  "https://balad-staff-auth.6s9257wftb.workers.dev/staff-admin";
+  "https://balad-staff-auth.6s9257wftb.workers.dev";
 
 /*
   IMPORTANT:
@@ -592,14 +601,8 @@ function subjectRows(student){
 }
 
 function isComplete(student){
-  if(student.complete !== undefined) return Boolean(student.complete);
-  if(student.subjectRegisterConfigured === false) return false;
-  const rows=subjectRows(student);
-  const completed = Number(student.completedSubjectCount ?? rows.filter(item =>
-    item.ca !== undefined && item.ca !== "" && item.exam !== undefined && item.exam !== ""
-  ).length);
-  const expected = Number(student.expectedSubjectCount || 0);
-  return expected > 0 && completed >= expected;
+  if(Number(student.expectedSubjectCount||0)>0) return Boolean(student.complete);
+  return false;
 }
 
 function average(student){
@@ -654,8 +657,8 @@ function renderStudents(students){
         </span>
       </td>
       <td>${escapeHtml(student.admissionNumber || "—")}</td>
-      <td>${Number(student.expectedSubjectCount || rows.length)}</td>
-      <td>${Number(student.completedSubjectCount ?? rows.filter(x => x.ca !== "" && x.exam !== "" && x.ca != null && x.exam != null).length)} / ${Number(student.expectedSubjectCount || rows.length)}</td>
+      <td>${Number(student.expectedSubjectCount||0)}</td>
+      <td>${Number(student.completedSubjectCount||0)} / ${Number(student.expectedSubjectCount||0)}</td>
       <td>${rows.length ? avg.toFixed(1) + "%" : "—"}</td>
       <td class="${complete ? "good" : "warn"}">
         ${complete ? "Complete" : "Incomplete"}
@@ -709,44 +712,7 @@ let currentClass="";
 let currentTerm="";
 let currentSession="";
 let currentPayload=null;
-
-async function loadSubjectRegister(){
-  const session=getSession();
-  const role=String(session?.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase();
-  const panel=document.getElementById("subjectRegisterPanel");
-  if(!["control","class_teacher"].includes(role)){panel.style.display="none";return;}
-  panel.style.display="block";
-  const className=document.getElementById("classSelect").value;
-  if(!className)return;
-  const school=new URLSearchParams(window.location.search).get("school") || (/^(JSS|SS)/i.test(className)?"college":"primary");
-  try{
-    const department=document.getElementById("subjectDepartment").value.trim();
-    const data=await worker("get_class_subject_register",{school,className,department,term:document.getElementById("termSelect").value,session:document.getElementById("sessionSelect").value});
-    const register=data.register;
-    if(register){
-      document.getElementById("subjectRegisterText").value=(register.subjects||[]).join("\n");
-      document.getElementById("subjectRegisterCount").textContent=(register.subjects||[]).length+" subjects registered";
-    }else{
-      document.getElementById("subjectRegisterText").value="";
-      document.getElementById("subjectRegisterCount").textContent="No saved subject register yet";
-    }
-  }catch(e){document.getElementById("subjectRegisterCount").textContent=e.message;}
-}
-
-async function saveSubjectRegister(){
-  const className=document.getElementById("classSelect").value;
-  const school=new URLSearchParams(window.location.search).get("school") || (/^(JSS|SS)/i.test(className)?"college":"primary");
-  const subjects=document.getElementById("subjectRegisterText").value.split(/\r?\n/).map(x=>x.trim()).filter(x=>x && x.toLowerCase()!=="other");
-  const department=document.getElementById("subjectDepartment").value.trim();
-  if(!subjects.length){setStatus("Enter the registered subject names first.",true);return;}
-  const button=document.getElementById("saveSubjectRegisterBtn");button.disabled=true;
-  try{
-    const data=await worker("save_class_subject_register",{school,className,department,subjects,term:document.getElementById("termSelect").value,session:document.getElementById("sessionSelect").value});
-    document.getElementById("subjectRegisterCount").textContent=subjects.length+" subjects registered";
-    setStatus(data.message||"Subject list saved.");
-    await loadClassResults();
-  }catch(e){setStatus(e.message,true);}finally{button.disabled=false;}
-}
+let currentAssessmentStudent=null;
 
 async function loadAssignedClass(){
   try{
@@ -771,7 +737,7 @@ async function loadAssignedClass(){
       (role==="control"?"Control":"Class Teacher");
 
     if(!["control","class_teacher"].includes(role)){
-      throw new Error("This result review is available to Control and Class Teachers.");
+      throw new Error("This result review is available to Control, Management and Class Teachers.");
     }
 
     const select=document.getElementById("classSelect");
@@ -779,6 +745,7 @@ async function loadAssignedClass(){
 
     if(role==="control") {
       const school=requestedSchool || "";
+      window.reviewSchool=school;
       const data=await worker("list_classes",school?{school}:{});
       const classes=data.classes||[];
       classes.forEach(item=>{
@@ -794,6 +761,7 @@ async function loadAssignedClass(){
         const raw=sessionStorage.getItem("baladStaffAssignedClasses");
         if(raw){try{classes=JSON.parse(raw)}catch(e){}}
       }
+      window.reviewSchool=session?.school || requestedSchool || "";
       classes.forEach(item=>{
         const name=typeof item==="string"?item:(item.className||item.class||item.name||"");
         if(!name)return;
@@ -804,8 +772,9 @@ async function loadAssignedClass(){
     }
 
     select.disabled=select.options.length<=1;
-    await loadSubjectRegister();
+    configureRegisterPanel();
     await loadClassResults();
+    await loadSubjectRegister();
   }catch(error){
     setStatus("Unable to load classes: "+error.message,true);
   }
@@ -821,39 +790,33 @@ function canonReviewClass(value) {
   return raw;
 }
 
-async function loadClassResultDetails() {
-  const session=getSession();
-  const role=String(session?.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase();
-  const panel=document.getElementById("classResultDetailsPanel");
-  if(!["control","class_teacher"].includes(role)){panel.style.display="none";return;}
-  panel.style.display="block";
-  const data=currentPayload||{};
-  document.getElementById("classNextTerm").value=data.nextTerm||"";
-  document.getElementById("classResumptionDate").value=data.resumptionDate||"";
-  document.getElementById("classTeacherRemark").value=data.teacherRemark||"";
-  document.getElementById("classPrincipalComment").value=data.principalComment||"";
-  document.getElementById("classPrincipalName").value=data.principalName||"";
+function configureRegisterPanel(){
+  const cls=document.getElementById("classSelect")?.value||"";
+  const senior=/^SS\s*[123]/i.test(cls);
+  const wrap=document.getElementById("departmentWrap");
+  if(wrap) wrap.style.display=senior?"block":"none";
 }
-
-async function saveClassResultDetails(){
-  const className=document.getElementById("classSelect").value;
-  const school=new URLSearchParams(window.location.search).get("school")||(/^(JSS|SS)/i.test(className)?"college":"primary");
-  const button=document.getElementById("saveClassResultDetailsBtn");button.disabled=true;
+async function loadSubjectRegister(){
+  const cls=document.getElementById("classSelect")?.value||"";
+  const department=document.getElementById("departmentSelect")?.value||"";
+  const status=document.getElementById("registerStatus");
   try{
-    const data=await worker("save_class_result_settings",{
-      school,className,term:document.getElementById("termSelect").value,
-      session:document.getElementById("sessionSelect").value,
-      nextTerm:document.getElementById("classNextTerm").value,
-      resumptionDate:document.getElementById("classResumptionDate").value,
-      teacherRemark:document.getElementById("classTeacherRemark").value,
-      principalComment:document.getElementById("classPrincipalComment").value,
-      principalName:document.getElementById("classPrincipalName").value
-    });
-    currentPayload={...(currentPayload||{}),...(data.settings||{})};
-    document.getElementById("classResultDetailsStatus").textContent=data.message||"Saved.";
-    setStatus(data.message||"Class result details saved.");
-  }catch(e){document.getElementById("classResultDetailsStatus").textContent=e.message;setStatus(e.message,true);}
-  finally{button.disabled=false;}
+    const data=await worker("get_class_subject_register",{className:cls,school:window.reviewSchool||"",department:/^SS\s*[123]/i.test(cls)?department:"",term:currentTerm,session:currentSession});
+    document.getElementById("registeredSubjects").value=(data.register?.subjects||[]).join("\n");
+    if(status) status.textContent=data.register?"Register loaded.":"No register has been saved for this class/department yet.";
+  }catch(e){if(status)status.textContent=e.message;}
+}
+async function saveSubjectRegister(){
+  const cls=document.getElementById("classSelect")?.value||"";
+  const department=document.getElementById("departmentSelect")?.value||"";
+  const subjects=document.getElementById("registeredSubjects").value.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x.toLowerCase()!=="other");
+  const status=document.getElementById("registerStatus");
+  if(!subjects.length){if(status)status.textContent="Enter at least one subject.";return;}
+  try{
+    const data=await worker("save_class_subject_register",{className:cls,school:window.reviewSchool||"",department:/^SS\s*[123]/i.test(cls)?department:"",term:currentTerm,session:currentSession,subjects});
+    if(status)status.textContent=data.message||"Subject register saved.";
+    await loadClassResults();
+  }catch(e){if(status)status.textContent=e.message;}
 }
 
 async function loadClassResults(){
@@ -884,12 +847,18 @@ async function loadClassResults(){
         className,
         term,
         session,
-        school: new URLSearchParams(window.location.search).get("school") || (/^(JSS|SS)/i.test(className) ? "college" : "primary")
+        school:window.reviewSchool || "",
+        department:document.getElementById("departmentSelect")?.value || ""
       }
     );
 
     currentPayload=data;
-    await loadClassResultDetails();
+    const shared=data.settings||{};
+    document.getElementById("headTeacherCommentInput").value=shared.headTeacherComment||"";
+    document.getElementById("principalCommentInput").value=shared.principalComment||"";
+    document.getElementById("principalNameInput").value=shared.principalName||"";
+    document.getElementById("nextTermInput").value=shared.nextTerm||"";
+    document.getElementById("resumptionDateInput").value=shared.resumptionDate||"";
 
     currentStudents =
       data.students ||
@@ -901,25 +870,23 @@ async function loadClassResults(){
       data.resultStatus ||
       "Review";
 
+    const termLabel=({first:"FIRST TERM",second:"SECOND TERM",third:"THIRD TERM"})[String(term).toLowerCase()]||term;
     document.getElementById("classHeading").textContent=
-      className + " — " + term + " — " + session;
+      className + " — " + termLabel + " — " + session;
 
     document.getElementById("reviewDescription").textContent=
-      "Review subject scores for the selected class. Control can review all classes; Class Teachers review their assigned class.";
+      "Review subject scores for the selected class. Control and Management can review and approve; Class Teachers review their assigned class.";
 
     renderStudents(currentStudents);
     updateSummary(currentStudents,status);
 
-    const unconfigured = currentStudents.filter(x => !x.subjectRegisterConfigured).length;
     setStatus(
-      currentStudents.length + " student record(s) loaded." +
-      (unconfigured ? " Initial subject-count references are being used for " + unconfigured + " student(s); save the authorised subject register to make the count editable." : " Registered subject lists loaded.")
+      currentStudents.length +
+      " student result record(s) loaded."
     );
 
   }catch(error){
-    currentPayload=null;
     currentStudents=[];
-    await loadClassResultDetails();
     renderStudents([]);
     updateSummary([],"Not Loaded");
 
@@ -932,7 +899,12 @@ async function loadClassResults(){
 
 function openStudent(student){
   if(!student) return;
-
+  currentAssessmentStudent=student;
+  document.getElementById("studentTeacherRemark").value=student.teacherRemark||student.classTeacherRemark||"";
+  const toText=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:JSON.stringify(x)).join("\n"):typeof value==="object"&&value?JSON.stringify(value,null,2):String(value||"");
+  document.getElementById("studentAffective").value=toText(student.affective||student.affectiveAreas||student.affectiveSkills);
+  document.getElementById("studentPsychomotor").value=toText(student.psychomotor||student.psychomotorSkills);
+  document.getElementById("assessmentStatus").textContent="";
   const rows=subjectRows(student);
 
   document.getElementById("modalStudentName").textContent=
@@ -1029,7 +1001,8 @@ async function finalizeClass(){
       {
         className:currentClass,
         term:currentTerm,
-        session:document.getElementById("sessionSelect").value
+        session:document.getElementById("sessionSelect").value,
+        school:window.reviewSchool||""
       }
     );
 
@@ -1053,15 +1026,52 @@ async function finalizeClass(){
   }
 }
 
+document.getElementById("saveSharedSettings")?.addEventListener("click",async()=>{
+  const button=document.getElementById("saveSharedSettings"), status=document.getElementById("sharedSettingsStatus");
+  button.disabled=true;status.textContent="Saving...";
+  try{
+    const data=await worker("save_class_result_settings",{
+      className:currentClass,term:currentTerm,session:currentSession,school:window.reviewSchool||"",
+      settings:{
+        headTeacherComment:document.getElementById("headTeacherCommentInput").value.trim(),
+        principalComment:document.getElementById("principalCommentInput").value.trim(),
+        principalName:document.getElementById("principalNameInput").value.trim(),
+        nextTerm:document.getElementById("nextTermInput").value.trim(),
+        resumptionDate:document.getElementById("resumptionDateInput").value.trim()
+      }
+    });
+    if(currentPayload)currentPayload.settings=data.settings||{};
+    status.textContent=data.message||"Saved.";
+  }catch(e){status.textContent=e.message;}
+  finally{button.disabled=false;}
+});
+
+document.getElementById("saveStudentAssessment")?.addEventListener("click",async()=>{
+  if(!currentAssessmentStudent)return;
+  const button=document.getElementById("saveStudentAssessment");
+  const status=document.getElementById("assessmentStatus");
+  button.disabled=true; status.textContent="Saving...";
+  try{
+    const data=await worker("save_student_result_assessment",{
+      studentId:currentAssessmentStudent.id||currentAssessmentStudent.studentDocId||currentAssessmentStudent.studentId,
+      assessment:{
+        teacherRemark:document.getElementById("studentTeacherRemark").value.trim(),
+        affective:document.getElementById("studentAffective").value.trim(),
+        psychomotor:document.getElementById("studentPsychomotor").value.trim()
+      }
+    });
+    Object.assign(currentAssessmentStudent,data.assessment||{});
+    status.textContent=data.message||"Saved.";
+  }catch(e){status.textContent=e.message;}
+  finally{button.disabled=false;}
+});
+
 document.getElementById("loadBtn")
-  .addEventListener("click",loadClassResults);
-document.getElementById("classSelect").addEventListener("change",async()=>{await loadSubjectRegister();await loadClassResults();});
-document.getElementById("subjectDepartment").addEventListener("change",loadSubjectRegister);
-document.getElementById("termSelect").addEventListener("change",loadSubjectRegister);
-document.getElementById("sessionSelect").addEventListener("change",loadSubjectRegister);
-document.getElementById("saveSubjectRegisterBtn").addEventListener("click",saveSubjectRegister);
-document.getElementById("saveClassResultDetailsBtn").addEventListener("click",saveClassResultDetails);
-document.getElementById("saveClassResultDetailsBtn").addEventListener("click",saveClassResultDetails);
+  .addEventListener("click",async()=>{await loadClassResults();await loadSubjectRegister();});
+if(document.getElementById("loadRegisterBtn")) document.getElementById("loadRegisterBtn").addEventListener("click",loadSubjectRegister);
+if(document.getElementById("saveRegisterBtn")) document.getElementById("saveRegisterBtn").addEventListener("click",saveSubjectRegister);
+if(document.getElementById("departmentSelect")) document.getElementById("departmentSelect").addEventListener("change",loadSubjectRegister);
+if(document.getElementById("classSelect")) document.getElementById("classSelect").addEventListener("change",()=>{configureRegisterPanel();loadSubjectRegister();});
 
 document.getElementById("refreshBtn")
   .addEventListener("click",loadClassResults);
@@ -1084,16 +1094,10 @@ document.getElementById("studentModal")
 
 document.getElementById("previewBtn")
   .addEventListener("click",()=>{
-    const previewStudents=currentStudents;
-    if(!previewStudents.length){
-      setStatus("No student result is available to preview.",true);
-      return;
-    }
+    if(!currentStudents.length){setStatus("No student result is available to preview.",true);return;}
     sessionStorage.setItem("classResultPreview",JSON.stringify({
-      students:previewStudents, session:currentSession, term:currentTerm,
-      nextTerm:currentPayload?.nextTerm||"", resumptionDate:currentPayload?.resumptionDate||"",
-      teacherRemark:currentPayload?.teacherRemark||"", principalComment:currentPayload?.principalComment||"",
-      principalName:currentPayload?.principalName||""
+      students:currentStudents, className:currentClass, term:currentTerm, session:currentSession,
+      school:window.reviewSchool||"", settings:currentPayload?.settings||{}
     }));
     window.location.href="class-result-preview.html";
   });

@@ -63,14 +63,18 @@ button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:point
 <option value="">Choose class</option>
 </select>
 </div>
+<div id="departmentWrap" style="display:none">
+<label for="department">Department</label>
+<select id="department"><option value="">Choose department</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
+</div>
 <div>
-<label for="subject">Subject</label>
+<label for="subject">Registered Subject</label>
 <select id="subject">
 <option value="">Choose subject</option>
 </select>
 <div id="customSubjectWrap" style="display:none;margin-top:8px">
-<label>New Subject Name
-<input id="customSubject" type="text" maxlength="120" placeholder="Enter any subject name">
+<label>Subject Name
+<input id="customSubject" type="text" maxlength="120" placeholder="Enter the missing subject">
 </label>
 </div>
 </div>
@@ -96,7 +100,8 @@ button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:point
 <p class="school-subheading" id="schoolSubheading"></p>
 </div>
 <p class="note">
-    Control and the Class Teacher assigned to a class can enter any subject name for that class. There is no fixed subject limit. Subject teachers can enter scores only for their assigned subjects and classes.
+    In the connected dashboard, these choices will be restricted to the teacher's actual assignment.
+    A subject teacher will only receive the students for the class and subject assigned to that teacher.
   </p>
 </section>
 <section class="card">
@@ -138,6 +143,8 @@ const API_URL =
 const school = document.getElementById("school");
 const className = document.getElementById("className");
 const subject = document.getElementById("subject");
+const department = document.getElementById("department");
+const departmentWrap = document.getElementById("departmentWrap");
 const session = document.getElementById("session");
 const term = document.getElementById("term");
 const customSubject = document.getElementById("customSubject");
@@ -168,44 +175,15 @@ const schoolData = {
   primary: {
     title: "BALAD NURSERY AND PRIMARY SCHOOLS",
     subtitle: "Primary grading: A++ / A+ / A / B / C / D / F",
-    classes: ["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],
-    subjects: [
-      "National Value Education","Arabic","Basic Science and Technology",
-      "Cultural and Creative Art","Diction","English Language","French",
-      "Handwriting","History and Geography","ICT","Islamic Religious Studies",
-      "Mathematics","Prevocational Studies","Quran","Yoruba","Other"
-    ]
-  },
+    classes: ["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],},
   junior: {
     title: "BALAD COMPREHENSIVE COLLEGE",
     subtitle: "Junior Secondary grading: A / B / C / D / E / F",
-    classes: ["JSS 1","JSS 2","JSS 3"],
-    subjects: [
-      "English Language","Mathematics","Basic Science","Basic Technology",
-      "Social Studies","Civic Education","ICT","Agricultural Science",
-      "Home Economics","Physical & Health Education","Islamic Religious Studies",
-      "French","Arabic","Business Studies","Cultural & Creative Arts",
-      "Security Education","Yoruba","History","Further Mathematics","Biology",
-      "Chemistry","Physics","Economics","Government","Literature in English",
-      "Commerce","Financial Accounting","Geography","Christian Religious Studies",
-      "Computer Science","Computer Studies","Data Processing","Other"
-    ]
-  },
+    classes: ["JSS 1","JSS 2","JSS 3"],},
   senior: {
     title: "BALAD COMPREHENSIVE COLLEGE",
     subtitle: "Senior Secondary grading: A / B / C / D / E / F",
-    classes: ["SS 1","SS 2","SS 3"],
-    subjects: [
-      "English Language","Mathematics","Civic Education","Biology","Chemistry",
-      "Physics","Agricultural Science","Economics","Government",
-      "Literature in English","Commerce","Financial Accounting","Geography",
-      "History","Christian Religious Studies","Islamic Religious Studies",
-      "Computer Science","Computer Studies","Data Processing","Further Mathematics",
-      "French","Arabic","Yoruba","Basic Science","Basic Technology","Social Studies",
-      "Home Economics","Physical & Health Education","Business Studies",
-      "Cultural & Creative Arts","Security Education","Other"
-    ]
-  }
+    classes: ["SS 1","SS 2","SS 3"],}
 };
 
 function getSession() {
@@ -354,7 +332,8 @@ async function loadStudents() {
       (data.students || []).filter(
         student =>
           canonClassName(student.className || student.class).toLowerCase() ===
-          canonClassName(className.value).toLowerCase()
+          canonClassName(className.value).toLowerCase() &&
+          (!/^SS\s*[123]/i.test(className.value) || String(student.department || student.stream || "").toLowerCase().startsWith(String(department.value || "").toLowerCase()))
       );
 
     if (!students.length) {
@@ -453,14 +432,8 @@ function populateSchoolOptions() {
     className.appendChild(option);
   });
 
-  data.subjects.forEach(item => {
-    const option =
-      document.createElement("option");
-    option.value = item;
-    option.textContent = item === "Other" ? "+ Add a new subject" : item;
-    subject.appendChild(option);
-  });
-
+  department.value="";
+  departmentWrap.style.display="none";
   applyTeacherAssignments();
   updateCustomSubject();
 
@@ -481,10 +454,12 @@ function applyTeacherAssignments() {
     return;
   }
 
-  const assignedClasses = [
-    ...(Array.isArray(session?.assignedClasses) ? session.assignedClasses : []),
-    session?.homeroom || session?.classTeacherOf || ""
-  ].map(x => canonClassName(x).trim().toLowerCase()).filter(Boolean);
+  const assignedClasses =
+    Array.isArray(session?.assignedClasses)
+      ? session.assignedClasses.map(
+          x => String(x).trim().toLowerCase()
+        )
+      : [];
 
   const assignedSubjects =
     Array.isArray(session?.assignedSubjects)
@@ -506,14 +481,12 @@ function applyTeacherAssignments() {
   [...subject.options].forEach(option => {
     if (!option.value) return;
 
-    // A Class Teacher manages the full subject list for an assigned class.
-    // A subject teacher remains limited to assigned subjects and cannot add
-    // a new subject through the "Other" option.
-    option.hidden = role === "teacher"
-      ? (option.value === "Other" ||
-         (assignedSubjects.length > 0 &&
-          !assignedSubjects.includes(option.value.trim().toLowerCase())))
-      : false;
+    option.hidden =
+      option.value !== "Other" &&
+      assignedSubjects.length > 0 &&
+      !assignedSubjects.includes(
+        option.value.trim().toLowerCase()
+      );
   });
 
   const visibleClass =
@@ -536,6 +509,38 @@ function applyTeacherAssignments() {
 
   if (visibleSubject && !subject.value) {
     subject.value = visibleSubject.value;
+  }
+}
+
+async function loadSubjectRegister() {
+  const cls=className.value;
+  const isSenior=/^SS\s*[123]/i.test(cls);
+  departmentWrap.style.display=isSenior?"block":"none";
+  subject.innerHTML='<option value="">Loading registered subjects...</option>';
+  if(!school.value||!cls||!term.value||!session.value||(isSenior&&!department.value)){
+    subject.innerHTML='<option value="">Choose class, department and term first</option>';
+    return;
+  }
+  try{
+    const data=await worker("get_class_subject_register",{
+      school:school.value==="primary"?"primary":"college",
+      className:cls,department:isSenior?department.value:"",term:term.value,session:session.value
+    });
+    const subjects=Array.isArray(data.register?.subjects)?data.register.subjects.filter(x=>String(x).trim()&&String(x).trim().toLowerCase()!=="other"):[];
+    const staff=getSession()||{};
+    const role=String(staff.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase();
+    const assigned=(staff.assignedSubjects||[]).map(x=>String(x).trim().toLowerCase());
+    const allowed=["teacher","subject_teacher"].includes(role)&&assigned.length?subjects.filter(x=>assigned.includes(String(x).trim().toLowerCase())):subjects;
+    subject.innerHTML='<option value="">Choose subject</option>';
+    allowed.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
+    if(!data.register) setStatus("No subject register is saved for this class, department, term and session. Ask the Class Teacher or Control to save it first.",true);
+    else if(!allowed.length) setStatus("No registered subject matches this teacher's subject assignment.",true);
+    else setStatus("Registered subjects loaded.");
+    applyTeacherAssignments();
+    updateCustomSubject();
+  }catch(error){
+    subject.innerHTML='<option value="">Subject register unavailable</option>';
+    setStatus(error.message,true);
   }
 }
 
@@ -585,10 +590,8 @@ school.addEventListener(
   populateSchoolOptions
 );
 
-className.addEventListener(
-  "change",
-  render
-);
+className.addEventListener("change",async()=>{await loadSubjectRegister();render();});
+department.addEventListener("change",async()=>{await loadSubjectRegister();await loadStudents();});
 
 subject.addEventListener(
   "change",
@@ -603,10 +606,8 @@ customSubject.addEventListener(
   render
 );
 
-term.addEventListener(
-  "change",
-  render
-);
+term.addEventListener("change",async()=>{await loadSubjectRegister();render();});
+session.addEventListener("change",async()=>{await loadSubjectRegister();render();});
 
 saveButton.addEventListener(
   "click",
@@ -639,15 +640,14 @@ saveButton.addEventListener(
     }
 
     for (const row of rows) {
-      const ca =
-        Number(
-          row.querySelector(".ca").value || 0
-        );
-
-      const exam =
-        Number(
-          row.querySelector(".exam").value || 0
-        );
+      const caInput=row.querySelector(".ca");
+      const examInput=row.querySelector(".exam");
+      if (!caInput.value.trim() || !examInput.value.trim()) {
+        setStatus("Enter both CA and Exam scores for every student. Type 0 where a student scored zero.",true);
+        return;
+      }
+      const ca=Number(caInput.value);
+      const exam=Number(examInput.value);
 
       if (
         ca < 0 || ca > 40 ||
@@ -696,6 +696,9 @@ saveButton.addEventListener(
 
             className:
               className.value,
+
+            department:
+              /^SS\s*[123]/i.test(className.value) ? department.value : "",
 
             subject:
               getSelectedSubject(),

@@ -325,7 +325,7 @@ async function loadStudents() {
   try {
     const data = await worker(
       "list_students",
-      { school: "primary" === school.value ? "primary" : "college" }
+      { school: "primary" === school.value ? "primary" : "college", className: className.value }
     );
 
     const students =
@@ -333,7 +333,16 @@ async function loadStudents() {
         student =>
           canonClassName(student.className || student.class).toLowerCase() ===
           canonClassName(className.value).toLowerCase() &&
-          (!/^SS\s*[123]/i.test(className.value) || (() => { const wanted=String(department.value||"").toLowerCase(); const dept=String(student.department||"").toLowerCase(); const stream=String(student.stream||student.subjectCombination||student.scienceOption||"").toLowerCase(); const combined=(dept+" "+stream); return wanted==="arts" ? /arts?/.test(combined) : wanted==="commercial" ? /commercial/.test(combined) : wanted.includes("agricultural") ? /science/.test(combined) && /agricultural/.test(combined) : wanted.includes("food") ? /science/.test(combined) && /food/.test(combined) : combined.startsWith(wanted); })())
+          (!/^SS\s*[123]/i.test(className.value) || (() => {
+            const wanted=String(department.value||"").toLowerCase().replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
+            const combined=[student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption,student.courseCombination].map(v=>String(v||"").toLowerCase()).join(" ");
+            if(wanted.includes("agricultural")) return /agricultural/.test(combined);
+            if(wanted.includes("food")) return /food\s*(and|&)\s*nutrition|food-nutrition/.test(combined);
+            if(wanted.includes("science")) return /\bscience\b/.test(combined) && !/agricultural|food/.test(combined);
+            if(wanted.includes("arts")) return /\barts?\b/.test(combined);
+            if(wanted.includes("commercial")) return /commercial|commerce/.test(combined);
+            return combined.includes(wanted);
+          })())
       );
 
     if (!students.length) {

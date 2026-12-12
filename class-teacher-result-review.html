@@ -1070,7 +1070,7 @@ document.getElementById("loadBtn")
   .addEventListener("click",async()=>{await loadClassResults();await loadSubjectRegister();});
 if(document.getElementById("loadRegisterBtn")) document.getElementById("loadRegisterBtn").addEventListener("click",loadSubjectRegister);
 if(document.getElementById("saveRegisterBtn")) document.getElementById("saveRegisterBtn").addEventListener("click",saveSubjectRegister);
-if(document.getElementById("departmentSelect")) document.getElementById("departmentSelect").addEventListener("change",loadSubjectRegister);
+if(document.getElementById("departmentSelect")) document.getElementById("departmentSelect").addEventListener("change",async()=>{await loadClassResults();await loadSubjectRegister();});
 if(document.getElementById("classSelect")) document.getElementById("classSelect").addEventListener("change",()=>{configureRegisterPanel();loadSubjectRegister();});
 
 document.getElementById("refreshBtn")

@@ -555,7 +555,7 @@ async function worker(action,payload={}){
     headers.Authorization="Bearer "+token;
   }
 
-  const response=await fetch(API_URL,{
+  const response=await fetch(API_URL + "/staff-admin",{
     method:"POST",
     headers,
     body:JSON.stringify(body)

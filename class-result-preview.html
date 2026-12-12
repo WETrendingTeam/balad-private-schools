@@ -63,6 +63,17 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div><b>CLASS:</b> <span id="studentClass">—</span></div>
       <div><b>ARM:</b> <span id="studentArm">—</span></div>
       <div><b>DEPARTMENT:</b> <span id="studentDepartment">—</span></div>
+      <div><b>ADMISSION NO.:</b> <span id="admissionNumber">—</span></div>
+      <div><b>GENDER:</b> <span id="studentGender">—</span></div>
+      <div><b>DATE OF BIRTH:</b> <span id="studentDob">—</span></div>
+      <div><b>AGE:</b> <span id="studentAge">—</span></div>
+      <div><b>HOUSE / ARM:</b> <span id="studentHouse">—</span></div>
+      <div><b>ATTENDANCE:</b> <span id="attendanceValue">—</span></div>
+      <div><b>NO. IN CLASS:</b> <span id="classNumber">—</span></div>
+      <div><b>DAYS SCHOOL OPENED:</b> <span id="daysOpened">—</span></div>
+      <div><b>DAYS PRESENT:</b> <span id="daysPresent">—</span></div>
+      <div><b>DAYS ABSENT:</b> <span id="daysAbsent">—</span></div>
+      <div><b>NEXT TERM BEGINS:</b> <span id="nextTermDate">—</span></div>
     </section>
     <div class="section">COGNITIVE — ACADEMIC PERFORMANCE</div>
     <table>
@@ -74,6 +85,12 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div class="summary-item"><div class="summary-label">CURRENT AVERAGE</div><div class="summary-value" id="currentAverage">—</div></div>
       <div class="summary-item"><div class="summary-label">SUBJECTS</div><div class="summary-value" id="subjectCount">—</div></div>
     </div>
+    <section class="info" style="margin-top:10px">
+      <div><b>CLASS TEACHER'S REMARK:</b> <span id="teacherRemark">—</span></div>
+      <div><b>PRINCIPAL'S COMMENT:</b> <span id="principalComment">—</span></div>
+      <div><b>PRINCIPAL:</b> <span id="principalName">—</span></div>
+      <div><b>RESUMPTION DATE:</b> <span id="resumptionDate">—</span></div>
+    </section>
     <div class="footer" id="footer">© BALAD COMPREHENSIVE COLLEGE</div>
   </div>
 </main>
@@ -90,7 +107,8 @@ function esc(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").
 function render(){
  const student=students[Number(select.value)||0];
  if(!student)return;
- const results=Array.isArray(student.results)?student.results:[];
+ const allResults=Array.isArray(student.results)?student.results:[];
+ const results=allResults.filter(x=>String(x.subject||"").trim().toLowerCase()!=="other");
  const section=results[0]?.section || (/^JSS/i.test(student.className||"")?"junior":/^SS/i.test(student.className||"")?"senior":"primary");
  const primary=section==="primary";
  const school=primary?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE";
@@ -106,14 +124,55 @@ function render(){
  document.getElementById("studentClass").textContent=student.className||"—";
  document.getElementById("studentArm").textContent=student.arm||"—";
  document.getElementById("studentDepartment").textContent=student.department||"—";
- let total=0;
+ document.getElementById("admissionNumber").textContent=student.admissionNumber||student.admissionNo||student.registrationNumber||"—";
+ document.getElementById("studentGender").textContent=student.gender||"—";
+ document.getElementById("studentDob").textContent=student.dateOfBirth||student.dob||student.birthDate||"—";
+ let age=student.age??student.studentAge;
+ if((age===undefined||age===null||age==="") && (student.dateOfBirth||student.dob||student.birthDate)){
+   const dob=new Date(student.dateOfBirth||student.dob||student.birthDate),today=new Date();
+   if(Number.isFinite(dob.getTime())){age=today.getFullYear()-dob.getFullYear();if(today.getMonth()<dob.getMonth()||(today.getMonth()===dob.getMonth()&&today.getDate()<dob.getDate()))age--;}
+ }
+ document.getElementById("studentAge").textContent=age??"—";
+ document.getElementById("studentHouse").textContent=student.house||student.houseName||student.arm||"—";
+ let attendanceValue=student.attendance??student.attendanceRecord??"—";
+ if(attendanceValue&&typeof attendanceValue==="object"){
+   const p=attendanceValue.present??student.timesPresent??student.presentDays;
+   const o=attendanceValue.opened??student.timesSchoolOpened??student.schoolDays;
+   attendanceValue=Number(o)>0&&p!==undefined?Math.round(Number(p)/Number(o)*100)+"%":"—";
+ }
+ document.getElementById("attendanceValue").textContent=attendanceValue;
+ document.getElementById("classNumber").textContent=student.classNumber??student.numberInClass??"—";
+ const attendance=student.attendance||student.attendanceRecord||{};
+ const present=student.timesPresent??student.presentDays??student.daysPresent??attendance.present??attendance.presentDays;
+ const opened=student.timesSchoolOpened??student.schoolOpened??student.schoolDays??student.daysSchoolOpened??attendance.opened??attendance.schoolDays;
+ const absent=student.timesAbsent??student.absentDays??student.daysAbsent??attendance.absent??(opened!=null&&present!=null?Math.max(0,Number(opened)-Number(present)):null);
+ const savedOpened=student.timesSchoolOpened??student.schoolOpened??opened;
+ const savedPresent=student.timesPresent??present;
+ const savedAbsent=student.timesAbsent??absent;
+ document.getElementById("daysOpened").textContent=savedOpened??"—";
+ document.getElementById("daysPresent").textContent=savedPresent??"—";
+ document.getElementById("daysAbsent").textContent=savedAbsent??"—";
+ document.getElementById("studentHouse").textContent=student.house||student.houseName||student.arm||"—";
+ document.getElementById("nextTermDate").textContent=student.nextTerm||payload.nextTerm||student.resumptionDate||payload.resumptionDate||"—";
+ document.getElementById("teacherRemark").textContent=student.teacherRemark||payload.teacherRemark||"—";
+ document.getElementById("principalComment").textContent=student.principalComment||payload.principalComment||"—";
+ document.getElementById("principalName").textContent=student.principalName||payload.principalName||"—";
+ document.getElementById("resumptionDate").textContent=student.resumptionDate||payload.resumptionDate||"—";
+ const photo=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto;
+ document.querySelector(".passport").src=photo||"passport.png";
+ let displayedTotal=0;
  document.getElementById("resultsBody").innerHTML=results.map((x,i)=>{
-   const n=Number(x.total??((Number(x.ca)||0)+(Number(x.exam)||0))); total+=n;
+   const n=Number(x.total??((Number(x.ca)||0)+(Number(x.exam)||0))); displayedTotal+=n;
    return `<tr><td>${i+1}</td><td class="left">${esc(x.subject)}</td><td>${esc(x.ca)}</td><td>${esc(x.exam)}</td><td>${n}</td><td>${esc(x.grade)}</td><td>${esc(x.remark||"")}</td></tr>`;
  }).join("") || "<tr><td colspan='7'>No subject results.</td></tr>";
- document.getElementById("totalScore").textContent=total+" / "+(results.length*100);
- document.getElementById("currentAverage").textContent=results.length?(total/results.length).toFixed(1)+"%":"—";
- document.getElementById("subjectCount").textContent=results.length;
+ const completed=Number(student.completedSubjectCount??results.filter(x=>x.ca!==undefined&&x.ca!==""&&x.exam!==undefined&&x.exam!=="").length);
+ const total=Number(student.totalScore??displayedTotal);
+ const avg=student.average!==undefined?Number(student.average):(completed?total/completed:0);
+ document.getElementById("totalScore").textContent=total+" / "+(completed*100);
+ document.getElementById("currentAverage").textContent=completed?avg.toFixed(1)+"%":"—";
+ document.getElementById("subjectCount").textContent=student.completedSubjectCount!=null
+   ? `${student.completedSubjectCount} / ${student.expectedSubjectCount||results.length}`
+   : results.length;
 }
 if(students.length){
  empty.style.display="none"; result.style.display="block";

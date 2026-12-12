@@ -367,6 +367,25 @@ td.name,th.name{text-align:left}
 <strong id="resultStatus">Not Loaded</strong>
 </div>
 </section>
+<section class="review-card" id="subjectRegisterPanel" style="margin-bottom:16px;display:none">
+  <div class="review-head"><div><h3>Class Subject Register</h3><p>Only Control or the assigned Class Teacher can change this list. One subject per line. “Other” is excluded.</p></div></div>
+  <div class="field"><label>DEPARTMENT / STREAM (required for SS1–SS3)</label><input id="subjectDepartment" type="text" placeholder="Science, Arts or Commercial"></div>
+  <div class="field"><label>REGISTERED SUBJECTS</label><textarea id="subjectRegisterText" rows="8" style="width:100%;padding:12px;border:1px solid #ccd5d0;border-radius:8px" placeholder="Enter one subject per line"></textarea></div>
+  <button class="primary" id="saveSubjectRegisterBtn" type="button">Save Subject List</button>
+  <span id="subjectRegisterCount" style="margin-left:10px"></span>
+</section>
+<section class="review-card" id="classResultDetailsPanel" style="margin-bottom:16px;display:none">
+  <div class="review-head"><div><h3>Class Result Details</h3><p>These details are saved once and applied to every student's result for the selected class, term and session.</p></div></div>
+  <div class="grid">
+    <div class="field"><label>NEXT TERM BEGINS</label><input id="classNextTerm" type="text" placeholder="e.g. 12 January 2027"></div>
+    <div class="field"><label>RESUMPTION DATE</label><input id="classResumptionDate" type="text" placeholder="e.g. 12 January 2027"></div>
+    <div class="field"><label>CLASS TEACHER'S REMARK</label><input id="classTeacherRemark" type="text" placeholder="Enter class teacher's remark"></div>
+    <div class="field"><label>PRINCIPAL'S COMMENT</label><input id="classPrincipalComment" type="text" placeholder="Enter principal's comment"></div>
+    <div class="field"><label>PRINCIPAL'S NAME</label><input id="classPrincipalName" type="text" placeholder="Enter principal's name"></div>
+  </div>
+  <button class="primary" id="saveClassResultDetailsBtn" type="button">Save Class Result Details</button>
+  <span id="classResultDetailsStatus" style="margin-left:10px"></span>
+</section>
 <section class="review-card">
 <div class="review-head">
 <div>
@@ -440,7 +459,7 @@ td.name,th.name{text-align:left}
 </div>
 <script>
 const API_URL =
-  "https://balad-staff-auth.6s9257wftb.workers.dev";
+  "https://balad-staff-auth.6s9257wftb.workers.dev/staff-admin";
 
 /*
   IMPORTANT:
@@ -527,7 +546,7 @@ async function worker(action,payload={}){
     headers.Authorization="Bearer "+token;
   }
 
-  const response=await fetch(API_URL + "/staff-admin",{
+  const response=await fetch(API_URL,{
     method:"POST",
     headers,
     body:JSON.stringify(body)
@@ -573,18 +592,18 @@ function subjectRows(student){
 }
 
 function isComplete(student){
+  if(student.complete !== undefined) return Boolean(student.complete);
+  if(student.subjectRegisterConfigured === false) return false;
   const rows=subjectRows(student);
-  if(!rows.length) return false;
-
-  return rows.every(item =>
-    item.ca !== undefined &&
-    item.ca !== "" &&
-    item.exam !== undefined &&
-    item.exam !== ""
-  );
+  const completed = Number(student.completedSubjectCount ?? rows.filter(item =>
+    item.ca !== undefined && item.ca !== "" && item.exam !== undefined && item.exam !== ""
+  ).length);
+  const expected = Number(student.expectedSubjectCount || 0);
+  return expected > 0 && completed >= expected;
 }
 
 function average(student){
+  if(Number.isFinite(Number(student.average)) && student.average !== "") return Number(student.average);
   const rows=subjectRows(student);
   if(!rows.length) return 0;
 
@@ -635,8 +654,8 @@ function renderStudents(students){
         </span>
       </td>
       <td>${escapeHtml(student.admissionNumber || "—")}</td>
-      <td>${rows.length}</td>
-      <td>${rows.filter(x => x.ca !== "" && x.exam !== "" && x.ca != null && x.exam != null).length} / ${rows.length}</td>
+      <td>${Number(student.expectedSubjectCount || rows.length)}</td>
+      <td>${Number(student.completedSubjectCount ?? rows.filter(x => x.ca !== "" && x.exam !== "" && x.ca != null && x.exam != null).length)} / ${Number(student.expectedSubjectCount || rows.length)}</td>
       <td>${rows.length ? avg.toFixed(1) + "%" : "—"}</td>
       <td class="${complete ? "good" : "warn"}">
         ${complete ? "Complete" : "Incomplete"}
@@ -691,6 +710,44 @@ let currentTerm="";
 let currentSession="";
 let currentPayload=null;
 
+async function loadSubjectRegister(){
+  const session=getSession();
+  const role=String(session?.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase();
+  const panel=document.getElementById("subjectRegisterPanel");
+  if(!["control","class_teacher"].includes(role)){panel.style.display="none";return;}
+  panel.style.display="block";
+  const className=document.getElementById("classSelect").value;
+  if(!className)return;
+  const school=new URLSearchParams(window.location.search).get("school") || (/^(JSS|SS)/i.test(className)?"college":"primary");
+  try{
+    const department=document.getElementById("subjectDepartment").value.trim();
+    const data=await worker("get_class_subject_register",{school,className,department,term:document.getElementById("termSelect").value,session:document.getElementById("sessionSelect").value});
+    const register=data.register;
+    if(register){
+      document.getElementById("subjectRegisterText").value=(register.subjects||[]).join("\n");
+      document.getElementById("subjectRegisterCount").textContent=(register.subjects||[]).length+" subjects registered";
+    }else{
+      document.getElementById("subjectRegisterText").value="";
+      document.getElementById("subjectRegisterCount").textContent="No saved subject register yet";
+    }
+  }catch(e){document.getElementById("subjectRegisterCount").textContent=e.message;}
+}
+
+async function saveSubjectRegister(){
+  const className=document.getElementById("classSelect").value;
+  const school=new URLSearchParams(window.location.search).get("school") || (/^(JSS|SS)/i.test(className)?"college":"primary");
+  const subjects=document.getElementById("subjectRegisterText").value.split(/\r?\n/).map(x=>x.trim()).filter(x=>x && x.toLowerCase()!=="other");
+  const department=document.getElementById("subjectDepartment").value.trim();
+  if(!subjects.length){setStatus("Enter the registered subject names first.",true);return;}
+  const button=document.getElementById("saveSubjectRegisterBtn");button.disabled=true;
+  try{
+    const data=await worker("save_class_subject_register",{school,className,department,subjects,term:document.getElementById("termSelect").value,session:document.getElementById("sessionSelect").value});
+    document.getElementById("subjectRegisterCount").textContent=subjects.length+" subjects registered";
+    setStatus(data.message||"Subject list saved.");
+    await loadClassResults();
+  }catch(e){setStatus(e.message,true);}finally{button.disabled=false;}
+}
+
 async function loadAssignedClass(){
   try{
     const session=getSession();
@@ -714,7 +771,7 @@ async function loadAssignedClass(){
       (role==="control"?"Control":"Class Teacher");
 
     if(!["control","class_teacher"].includes(role)){
-      throw new Error("This result review is available to Control, Management and Class Teachers.");
+      throw new Error("This result review is available to Control and Class Teachers.");
     }
 
     const select=document.getElementById("classSelect");
@@ -747,6 +804,7 @@ async function loadAssignedClass(){
     }
 
     select.disabled=select.options.length<=1;
+    await loadSubjectRegister();
     await loadClassResults();
   }catch(error){
     setStatus("Unable to load classes: "+error.message,true);
@@ -761,6 +819,41 @@ function canonReviewClass(value) {
   if (/^SS\s*[123]$/.test(upper)) return upper.replace(/^SS\s*/, "SS ");
   if (/^NURSERY$/.test(upper) || /^NURSERY\s*1$/.test(upper)) return "Nursery 1";
   return raw;
+}
+
+async function loadClassResultDetails() {
+  const session=getSession();
+  const role=String(session?.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase();
+  const panel=document.getElementById("classResultDetailsPanel");
+  if(!["control","class_teacher"].includes(role)){panel.style.display="none";return;}
+  panel.style.display="block";
+  const data=currentPayload||{};
+  document.getElementById("classNextTerm").value=data.nextTerm||"";
+  document.getElementById("classResumptionDate").value=data.resumptionDate||"";
+  document.getElementById("classTeacherRemark").value=data.teacherRemark||"";
+  document.getElementById("classPrincipalComment").value=data.principalComment||"";
+  document.getElementById("classPrincipalName").value=data.principalName||"";
+}
+
+async function saveClassResultDetails(){
+  const className=document.getElementById("classSelect").value;
+  const school=new URLSearchParams(window.location.search).get("school")||(/^(JSS|SS)/i.test(className)?"college":"primary");
+  const button=document.getElementById("saveClassResultDetailsBtn");button.disabled=true;
+  try{
+    const data=await worker("save_class_result_settings",{
+      school,className,term:document.getElementById("termSelect").value,
+      session:document.getElementById("sessionSelect").value,
+      nextTerm:document.getElementById("classNextTerm").value,
+      resumptionDate:document.getElementById("classResumptionDate").value,
+      teacherRemark:document.getElementById("classTeacherRemark").value,
+      principalComment:document.getElementById("classPrincipalComment").value,
+      principalName:document.getElementById("classPrincipalName").value
+    });
+    currentPayload={...(currentPayload||{}),...(data.settings||{})};
+    document.getElementById("classResultDetailsStatus").textContent=data.message||"Saved.";
+    setStatus(data.message||"Class result details saved.");
+  }catch(e){document.getElementById("classResultDetailsStatus").textContent=e.message;setStatus(e.message,true);}
+  finally{button.disabled=false;}
 }
 
 async function loadClassResults(){
@@ -790,11 +883,13 @@ async function loadClassResults(){
       {
         className,
         term,
-        session
+        session,
+        school: new URLSearchParams(window.location.search).get("school") || (/^(JSS|SS)/i.test(className) ? "college" : "primary")
       }
     );
 
     currentPayload=data;
+    await loadClassResultDetails();
 
     currentStudents =
       data.students ||
@@ -810,18 +905,21 @@ async function loadClassResults(){
       className + " — " + term + " — " + session;
 
     document.getElementById("reviewDescription").textContent=
-      "Review subject scores for the selected class. Control and Management can review and approve; Class Teachers review their assigned class.";
+      "Review subject scores for the selected class. Control can review all classes; Class Teachers review their assigned class.";
 
     renderStudents(currentStudents);
     updateSummary(currentStudents,status);
 
+    const unconfigured = currentStudents.filter(x => !x.subjectRegisterConfigured).length;
     setStatus(
-      currentStudents.length +
-      " student result record(s) loaded."
+      currentStudents.length + " student record(s) loaded." +
+      (unconfigured ? " Initial subject-count references are being used for " + unconfigured + " student(s); save the authorised subject register to make the count editable." : " Registered subject lists loaded.")
     );
 
   }catch(error){
+    currentPayload=null;
     currentStudents=[];
+    await loadClassResultDetails();
     renderStudents([]);
     updateSummary([],"Not Loaded");
 
@@ -957,6 +1055,13 @@ async function finalizeClass(){
 
 document.getElementById("loadBtn")
   .addEventListener("click",loadClassResults);
+document.getElementById("classSelect").addEventListener("change",async()=>{await loadSubjectRegister();await loadClassResults();});
+document.getElementById("subjectDepartment").addEventListener("change",loadSubjectRegister);
+document.getElementById("termSelect").addEventListener("change",loadSubjectRegister);
+document.getElementById("sessionSelect").addEventListener("change",loadSubjectRegister);
+document.getElementById("saveSubjectRegisterBtn").addEventListener("click",saveSubjectRegister);
+document.getElementById("saveClassResultDetailsBtn").addEventListener("click",saveClassResultDetails);
+document.getElementById("saveClassResultDetailsBtn").addEventListener("click",saveClassResultDetails);
 
 document.getElementById("refreshBtn")
   .addEventListener("click",loadClassResults);
@@ -979,28 +1084,18 @@ document.getElementById("studentModal")
 
 document.getElementById("previewBtn")
   .addEventListener("click",()=>{
-    const student=currentStudents.find(x=>Array.isArray(x.results)&&x.results.length) || currentStudents[0];
-    if(!student){
+    const previewStudents=currentStudents;
+    if(!previewStudents.length){
       setStatus("No student result is available to preview.",true);
       return;
     }
-    const className=student.className || currentClass || "";
-    const section=/^JSS|^JS/i.test(className)?"junior":/^SS|^SENIOR/i.test(className)?"senior":"primary";
-    sessionStorage.setItem("baladResultPayload",JSON.stringify({
-      student,
-      results:Array.isArray(student.results)?student.results:[],
-      section,
-      schoolName:section==="primary"?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE",
-      session:(student.results?.[0]?.session || student.session || currentSession || ""),
-      term:currentTerm || "",
-      accessCode:student.resultAccessCode || "",
-      teacherRemark:student.teacherRemark || "",
-      principalComment:student.principalComment || "",
-      nextTerm:student.nextTerm || "",
-      resumptionDate:student.resumptionDate || "",
-      principalName:student.principalName || ""
+    sessionStorage.setItem("classResultPreview",JSON.stringify({
+      students:previewStudents, session:currentSession, term:currentTerm,
+      nextTerm:currentPayload?.nextTerm||"", resumptionDate:currentPayload?.resumptionDate||"",
+      teacherRemark:currentPayload?.teacherRemark||"", principalComment:currentPayload?.principalComment||"",
+      principalName:currentPayload?.principalName||""
     }));
-    window.location.href="result-templates/"+(section==="primary"?"balad_nursery_result.html":section==="junior"?"balad_comprehensive_junior_result.html":"balad_comprehensive_senior_result.html");
+    window.location.href="class-result-preview.html";
   });
 
 (async function start(){

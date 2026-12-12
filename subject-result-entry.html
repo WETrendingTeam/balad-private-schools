@@ -65,7 +65,7 @@ button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:point
 </div>
 <div id="departmentWrap" style="display:none">
 <label for="department">Department</label>
-<select id="department"><option value="">Choose department</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
+<select id="department"><option value="">Choose department</option><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
 </div>
 <div>
 <label for="subject">Registered Subject</label>
@@ -333,7 +333,7 @@ async function loadStudents() {
         student =>
           canonClassName(student.className || student.class).toLowerCase() ===
           canonClassName(className.value).toLowerCase() &&
-          (!/^SS\s*[123]/i.test(className.value) || String(student.department || student.stream || "").toLowerCase().startsWith(String(department.value || "").toLowerCase()))
+          (!/^SS\s*[123]/i.test(className.value) || (() => { const wanted=String(department.value||"").toLowerCase(); const dept=String(student.department||"").toLowerCase(); const stream=String(student.stream||student.subjectCombination||student.scienceOption||"").toLowerCase(); const combined=(dept+" "+stream); return wanted==="arts" ? /arts?/.test(combined) : wanted==="commercial" ? /commercial/.test(combined) : wanted.includes("agricultural") ? /science/.test(combined) && /agricultural/.test(combined) : wanted.includes("food") ? /science/.test(combined) && /food/.test(combined) : combined.startsWith(wanted); })())
       );
 
     if (!students.length) {

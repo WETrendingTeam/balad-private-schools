@@ -5833,22 +5833,40 @@ function classNameKey(value){
 
 function standardClassRows(){
  const isCollege=selectedSchool==="secondary";
- const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...PRIMARY_CLASSES];
- return names.map(name=>({name,school:isCollege?"college":"primary",section:isCollege?"College":"Nursery & Primary",capacity:35,useArms:false,useDepartments:isCollege&&/^SS\s*[123]$/i.test(name),departments:isCollege&&/^SS\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true}));
+ const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...BALAD_PRIMARY_CLASSES];
+ return names.map(name=>({
+   name,
+   school:isCollege?"college":"primary",
+   section:isCollege?"College":"Nursery & Primary",
+   useArms:false,
+   useDepartments:isCollege&&/^SS\\s*[123]$/i.test(name),
+   departments:isCollege&&/^SS\\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],
+   capacity:isCollege?null:35,
+   active:true,
+   __standard:true
+ }));
 }
 
 function mergeClassCatalogue(records){
- const merged=new Map();
- for(const row of standardClassRows())merged.set(classNameKey(row.name),row);
+ const allowed=standardClassRows();
+ const merged=new Map(allowed.map(row=>[classNameKey(row.name),row]));
+ const allowedKeys=new Set(allowed.map(row=>classNameKey(row.name)));
  for(const raw of (Array.isArray(records)?records:[])){
    const name=String(raw?.name||raw?.className||raw?.class||"").trim();
    if(!name)continue;
-   const inferred=classSchoolKey(raw.school)||(/^\s*(JSS|SS)\s*[123]/i.test(name)?"college":"primary");
-   if(inferred!==(selectedSchool==="secondary"?"college":"primary"))continue;
    const key=classNameKey(name);
-   merged.set(key,{...merged.get(key),...raw,name,school:inferred});
+   if(!allowedKeys.has(key))continue;
+   const base=merged.get(key);
+   merged.set(key,{
+     ...base,
+     active:raw.active===false?false:true,
+     capacity:base.capacity,
+     useArms:false,
+     useDepartments:base.useDepartments,
+     departments:[...base.departments]
+   });
  }
- return [...merged.values()];
+ return allowed.map(row=>merged.get(classNameKey(row.name)));
 }
 
 async function loadClasses(){
@@ -5910,9 +5928,7 @@ ${esc(
 </td>
 
 <td>
-${esc(
- String(c.capacity||35)
-)}
+${c.capacity==null?"—":esc(String(c.capacity))}
 </td>
 
 <td>
@@ -6017,43 +6033,6 @@ SUBJECTS
 ==================================================
 */
 
-// Approved class-specific catalogue. Only lists explicitly recovered from the
-// school's supplied subject records are auto-filled; unconfirmed senior lists
-// remain editable and are never guessed.
-const BALAD_APPROVED_SUBJECTS = {
-  "Pre-Nursery": ["Numeracy","Literacy","Islamic Studies","Creative Art","Social Science","Pre-Science","Rhymes","Health Habits"],
-  "Nursery 1": ["Numeracy","Literacy","Nursery Science","Health Habits","Creative Art","Islamic Studies","Rhymes","Social Habits"],
-  "Nursery 2": ["Numeracy","Literacy","Civic Education","Basic Science and Technology","Social Habits and Personal Development","Health Habits and PHE","Ede Yoruba","Arabic","Rhymes","Creativity","Hand Writing","Islamic Studies","Diction in English"],
-  "KG": ["Numeracy","Literacy","Civic Education","Basic Science and Technology","Social Habits and Personal Development","Health Habits and PHE","Ede Yoruba","Arabic","Rhymes","Creativity","Hand Writing","Islamic Studies","Diction in English"],
-  "Basic 1": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","ICT","Handwriting","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 2": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","ICT","Handwriting","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 3": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","ICT","Handwriting","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 4": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","Basic Digital Literacy","PVS","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 5A": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","Basic Digital Literacy","PVS","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 5B": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","Basic Digital Literacy","PVS","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "JSS 1": ["Business Studies","Cultural and Creative Arts","English Studies","Mathematics","History","Inter. Sc.","Physical and Health Education","French","Social and Citizenship Education","Diction","Yoruba","Digital Technology","Garment-Making","Arabic","Islamic Religious Studies"],
-  "JSS 2": ["English Studies","Mathematics","Business Studies","Basic Science and Technology","Cultural and Creative Arts","Social Studies","Social and Citizenship Education","History","French","Arabic","Yoruba","Islamic Religious Studies","Physical and Health Education","Digital Technology","Agricultural Science","Home Economics","Diction","Garment-Making"],
-  "JSS 3": ["English Studies","Mathematics","Business Studies","Basic Science and Technology","Cultural and Creative Arts","Social Studies","Social and Citizenship Education","History","French","Arabic","Yoruba","Islamic Religious Studies","Physical and Health Education","Digital Technology","Agricultural Science","Home Economics","Diction","Garment-Making"]
-};
-
-function loadApprovedSubjectsForBulkClass(){
- const cls=document.getElementById("bulkSubjectClass")?.value||"";
- const box=document.getElementById("bulkSubjectPaste");
- const dept=document.getElementById("bulkSubjectDepartment");
- if(!box)return;
- const subjects=BALAD_APPROVED_SUBJECTS[cls];
- if(subjects){box.value=subjects.join("\n");previewBulkSubjects();}
- else if(/^SS\s*[123]/i.test(cls)){
-   // Senior subjects depend on department and the student's single elective choice.
-   // Do not prefill a misleading combined list or count all elective options.
-   box.value="";
-   const preview=document.getElementById("bulkSubjectPreview");
-   const count=document.getElementById("bulkSubjectCount");
-   if(count)count.textContent="Senior subject list requires the confirmed department and elective selection.";
-   if(preview)preview.innerHTML="<p>Select the department and enter its confirmed subject register. Agricultural Science, Food and Nutrition and Technical Drawing are one elective choice; do not register all three as compulsory subjects.</p>";
- }
-}
-
 function populateBulkSubjectClasses(){
  const select=document.getElementById("bulkSubjectClass");
  if(!select)return;
@@ -6105,9 +6084,6 @@ async function saveBulkClassSubjects(){
  }catch(e){toast(e.message||"Could not save the subject list.");}
 }
 window.saveBulkClassSubjects = saveBulkClassSubjects;
-
-const bulkClassPicker=document.getElementById("bulkSubjectClass");
-if(bulkClassPicker) bulkClassPicker.addEventListener("change",loadApprovedSubjectsForBulkClass);
 
 async function loadSubjects(){
 
@@ -6721,7 +6697,7 @@ msg=>{
 let studentClassSelection={className:"",placement:""};
 let pendingStudentImport=[];
 
-// One authoritative class catalogue is defined above in PRIMARY_CLASSES and COLLEGE_CLASSES.
+const BALAD_PRIMARY_CLASSES=["Pre-Nursery","Nursery 1","Nursery 2","KG","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"];
 const BALAD_COLLEGE_JUNIOR=["JSS 1","JSS 2","JSS 3"];
 const BALAD_COLLEGE_SENIOR=["SS 1","SS 2","SS 3"];
 const BALAD_PRIMARY_ARMS=["A","B"];
@@ -6738,7 +6714,7 @@ function canonStudentClass(value) {
 }
 
 function studentClassList(){
-  return selectedSchool==="secondary" ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR] : PRIMARY_CLASSES;
+  return selectedSchool==="secondary" ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR] : BALAD_PRIMARY_CLASSES;
 }
 function studentPlacementList(className){
   if(selectedSchool!=="secondary") return ["Whole class"];
@@ -6779,7 +6755,7 @@ window.renderStudentClassCards=function(){
   const primary=document.getElementById("primaryStudentClassCards");
   const junior=document.getElementById("juniorStudentClassCards");
   const senior=document.getElementById("seniorStudentClassCards");
-  if(primary) primary.innerHTML=selectedSchool==="secondary"?"<div class='control-muted'>Select Nursery &amp; Primary from the School menu.</div>":PRIMARY_CLASSES.map(makeCard).join("");
+  if(primary) primary.innerHTML=selectedSchool==="secondary"?"<div class='control-muted'>Select Nursery &amp; Primary from the School menu.</div>":BALAD_PRIMARY_CLASSES.map(makeCard).join("");
   if(junior) junior.innerHTML=selectedSchool==="secondary"?BALAD_COLLEGE_JUNIOR.map(makeCard).join(""):"<div class='control-muted'>Select College from the School menu.</div>";
   if(senior) senior.innerHTML=selectedSchool==="secondary"?BALAD_COLLEGE_SENIOR.map(makeCard).join(""):"<div class='control-muted'>Select College from the School menu.</div>";
 };
@@ -8090,7 +8066,7 @@ function populateControlEditClasses(selected){
   const school=controlEditingStudent?.school||selectedSchool;
   const classes=school==="secondary"
     ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]
-    : PRIMARY_CLASSES;
+    : BALAD_PRIMARY_CLASSES;
   const wanted=canonStudentClass(selected||"");
   el.innerHTML='<option value="">Select class</option>'+
     classes.map(c=>`<option value="${esc(canonStudentClass(c))}">${esc(canonStudentClass(c))}</option>`).join("");

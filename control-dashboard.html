@@ -2041,7 +2041,7 @@ Select a school first.
 <p>Choose a class, paste its complete subject list, review the detected subjects, then save once. Enter one subject per line, or separate subjects with commas.</p>
 <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
 <div><label class="form-label" for="bulkSubjectClass">Class</label><select class="input" id="bulkSubjectClass"><option value="">Select class</option></select></div>
-<div><label class="form-label" for="bulkSubjectDepartment">Department (Senior College only)</label><select class="input" id="bulkSubjectDepartment"><option value="">Select department</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
+<div><label class="form-label" for="bulkSubjectDepartment">Department (Senior College only)</label><input class="input" id="bulkSubjectDepartment" placeholder="e.g. Science Agricultural"></div>
 <div><label class="form-label" for="bulkSubjectTerm">Term</label><select class="input" id="bulkSubjectTerm"><option value="First Term">First Term</option><option value="Second Term">Second Term</option><option value="Third Term">Third Term</option></select></div>
 <div><label class="form-label" for="bulkSubjectSession">Academic Session</label><input class="input" id="bulkSubjectSession" placeholder="e.g. 2026/2027"></div>
 </div>
@@ -2065,12 +2065,9 @@ Refresh
 <table>
 <thead>
 <tr>
-<th>Class</th>
-<th>Department</th>
-<th>Term / Session</th>
-<th>Registered Subjects</th>
-<th>Count</th>
-<th>Updated</th>
+<th>Subject</th>
+<th>ID</th>
+<th>Status</th>
 </tr>
 </thead>
 <tbody id="subjectTable">
@@ -2646,19 +2643,43 @@ OTHER = CUSTOM SUBJECT
 */
 
 const PRIMARY_SUBJECTS=[
- "Numeracy","Literacy","Islamic Studies","Creative Art","Social Science","Pre-Science","Rhymes","Health Habits",
- "Nursery Science","Social Habits","Civic Education","Basic Science and Technology","Social Habits and Personal Development",
- "Health Habits and PHE","Ede Yoruba","Arabic","Arabic Studies","Quran","Diction in English","Diction",
- "English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies",
- "ICT","Handwriting","Physical & Health Education","French","Creative Arts","Basic Digital Literacy","PVS","Other"
+ "English Language",
+ "Mathematics",
+ "Basic Science",
+ "Basic Technology",
+ "Social Studies",
+ "Civic Education",
+ "Computer Studies",
+ "Agricultural Science",
+ "Home Economics",
+ "Religious Studies",
+ "Physical & Health Education",
+ "French",
+ "Creative Arts",
+ "Other"
 ];
 
 const COLLEGE_SUBJECTS=[
- "English Studies","English Language","Mathematics","Business Studies","Basic Science and Technology",
- "Cultural and Creative Arts","Social Studies","Social and Citizenship Education","History","French","Arabic","Yoruba",
- "Islamic Religious Studies","Physical and Health Education","Digital Technology","Agricultural Science","Home Economics",
- "Diction","Garment-Making","Physics","Chemistry","Biology","Further Mathematics","Accounting","Commerce",
- "Marketing","Economics","Government","Literature in English","Technical Drawing","Food and Nutrition","Civic Education","Other"
+ "English Language",
+ "Mathematics",
+ "Further Mathematics",
+ "Physics",
+ "Chemistry",
+ "Biology",
+ "Agricultural Science",
+ "Economics",
+ "Government",
+ "Commerce",
+ "Accounting",
+ "Geography",
+ "Literature in English",
+ "Civic Education",
+ "Computer Studies",
+ "Data Processing",
+ "Christian Religious Studies",
+ "Islamic Religious Studies",
+ "French",
+ "Other"
 ];
 
 
@@ -2669,7 +2690,7 @@ CLASS OPTIONS
 */
 
 const PRIMARY_CLASSES=[
- "Pre-Nursery", "Nursery 1", "Nursery 2", "KG",
+ "Playground", "KG", "Nursery 1", "Nursery 2",
  "Basic 1", "Basic 2", "Basic 3", "Basic 4", "Basic 5A", "Basic 5B"
 ];
 
@@ -5838,10 +5859,7 @@ function classNameKey(value){
 function standardClassRows(){
  const isCollege=selectedSchool==="secondary";
  const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...BALAD_PRIMARY_CLASSES];
- return names.map(name=>{
-   const senior=isCollege&&/^SS\s*[123]$/i.test(name);
-   return {name,school:isCollege?"college":"primary",section:isCollege?(senior?"senior":"junior"):"Nursery & Primary",capacity:35,useArms:false,useDepartments:senior,departments:senior?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true};
- });
+ return names.map(name=>({name,school:isCollege?"college":"primary",section:isCollege?"College":"Nursery & Primary",capacity:35,useArms:false,useDepartments:isCollege&&/^SS\s*[123]$/i.test(name),departments:isCollege&&/^SS\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true}));
 }
 
 function mergeClassCatalogue(records){
@@ -5853,15 +5871,7 @@ function mergeClassCatalogue(records){
    const inferred=classSchoolKey(raw.school)||(/^\s*(JSS|SS)\s*[123]/i.test(name)?"college":"primary");
    if(inferred!==(selectedSchool==="secondary"?"college":"primary"))continue;
    const key=classNameKey(name);
-   const base=merged.get(key)||{};
-   const isCollege=inferred==="college";
-   const senior=isCollege&&/^SS\s*[123]$/i.test(name);
-   // Approved College structure is authoritative; old saved metadata must not
-   // turn departments into arms or change the class's section/capacity display.
-   const normalized=isCollege
-     ? {...base,...raw,name,school:inferred,section:senior?"senior":"junior",capacity:35,useArms:false,useDepartments:senior,departments:senior?[...BALAD_SENIOR_DEPARTMENTS]:[]}
-     : {...base,...raw,name,school:inferred};
-   merged.set(key,normalized);
+   merged.set(key,{...merged.get(key),...raw,name,school:inferred});
  }
  return [...merged.values()];
 }
@@ -5882,7 +5892,6 @@ async function loadClasses(){
  populateBulkSubjectClasses();
  try{renderClasses();}catch(renderError){console.warn("Class table render issue:",renderError);}
 }
-window.loadClasses = loadClasses;
 
 
 function renderClasses(){
@@ -5927,7 +5936,7 @@ ${esc(
 
 <td>
 ${esc(
- String(classSchoolKey(c.school)==="college"?35:(c.capacity||35))
+ String(c.capacity||35)
 )}
 </td>
 
@@ -6043,7 +6052,6 @@ function populateBulkSubjectClasses(){
  const names=[...new Set(source.map(c=>String(c?.name||c?.className||c?.class||"").trim()).filter(Boolean))];
  select.innerHTML='<option value="">Select class</option>'+names.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join("");
  if(current && names.includes(current)) select.value=current;
- updateBulkSubjectDepartmentControl();
 }
 
 function parseBulkSubjectNames(){
@@ -6076,117 +6084,83 @@ async function saveBulkClassSubjects(){
  const subjects=previewBulkSubjects();
  if(!className){toast("Select a class first.");return;}
  if(!session){toast("Enter the academic session.");return;}
- if(/^SS\s*[123]$/i.test(className)&&!department){toast("Select Science, Arts or Commercial for this senior class.");return;}
- if(!/^SS\s*[123]$/i.test(className)&&department){toast("Departments are only used for SS1, SS2 and SS3.");return;}
+ if(/^SS/i.test(className)&&!department){toast("Enter the Senior College department for this subject combination.");return;}
  if(!subjects.length){toast("Paste at least one subject.");return;}
  if(!confirm(`Save ${subjects.length} subjects for ${className}${department?" — "+department:""}, ${term}, ${session}? The previous register will be kept in history.`))return;
  try{
    const result=await worker("save_class_subject_register",{school:selectedSchool,className,department,term,session,subjects});
    toast(result.message||"Class subject list saved.");
-   await loadSubjects();
  }catch(e){toast(e.message||"Could not save the subject list.");}
 }
 window.saveBulkClassSubjects = saveBulkClassSubjects;
 
-function updateBulkSubjectDepartmentControl(){
- const cls=document.getElementById("bulkSubjectClass")?.value||"";
- const field=document.getElementById("bulkSubjectDepartment")?.closest("div");
- const select=document.getElementById("bulkSubjectDepartment");
- const senior=/^SS\s*[123]$/i.test(cls);
- if(field)field.style.display=senior?"block":"none";
- if(select){select.disabled=!senior;if(!senior)select.value="";}
-}
-const bulkClassSelect=document.getElementById("bulkSubjectClass");
-if(bulkClassSelect&&!bulkClassSelect.dataset.departmentBound){
- bulkClassSelect.addEventListener("change",updateBulkSubjectDepartmentControl);
- bulkClassSelect.dataset.departmentBound="1";
-}
-
-function controlClassKey(value){
- return String(value||"").trim().toLowerCase().replace(/\s+/g," ").replace(/^(ss|jss)\s*([123])$/,(_,p,n)=>p+" "+n);
-}
-function controlDepartmentKey(value){
- let raw=String(value||"").trim().toLowerCase().replace(/[–—]/g,"-").replace(/\s+/g," ");
- raw=raw.replace(/^ss\s*[123]\s*[-:]\s*/,"");
- if(raw.startsWith("science"))return "Science";
- if(raw.startsWith("arts")||raw.startsWith("art"))return "Arts";
- if(raw.startsWith("commercial")||raw.startsWith("commerce"))return "Commercial";
- return raw?raw.replace(/\b\w/g,c=>c.toUpperCase()):"All students";
-}
-function controlSubjectKey(value){return String(value||"").trim().toLowerCase().replace(/\s+/g," ");}
-function controlEffectiveSubjectCount(subjects){
- const keys=[...new Set((subjects||[]).map(controlSubjectKey).filter(Boolean))];
- const electiveKeys=keys.filter(x=>x.includes("agricultural science")||x.includes("food and nutrition")||x.includes("food & nutrition")||x.includes("technical drawing")||x==="td");
- return keys.length-Math.max(0,electiveKeys.length-1);
-}
-
 async function loadSubjects(){
- if(!selectedSchool)return;
- const table=document.getElementById("subjectTable");
- if(table)table.innerHTML='<tr><td colspan="6">Loading saved class subject registers…</td></tr>';
- try{
-   const registerData=await worker("list_class_subject_registers",{school:selectedSchool});
-   const registers=Array.isArray(registerData.registers)?registerData.registers:[];
-   const schoolClasses=selectedSchool==="primary"?PRIMARY_CLASSES:COLLEGE_CLASSES;
-   const grouped=new Map();
-   for(const reg of registers){
-     const className=String(reg.className||"").trim();
-     if(!className)continue;
-     const senior=/^SS\s*[123]$/i.test(className);
-     const department=senior?controlDepartmentKey(reg.department):"All students";
-     const term=String(reg.term||"").trim();
-     const session=String(reg.session||"").trim();
-     const key=[controlClassKey(className),department.toLowerCase(),term.toLowerCase(),session.toLowerCase()].join("|");
-     if(!grouped.has(key))grouped.set(key,{className,department,term,session,subjects:[],updatedAt:"",legacyDepartmentLabels:[]});
-     const group=grouped.get(key);
-     if(reg.department && department!==reg.department)group.legacyDepartmentLabels.push(String(reg.department));
-     for(const subject of (Array.isArray(reg.subjects)?reg.subjects:[])){
-       const name=String(subject||"").trim();
-       if(name&&name.toLowerCase()!=="other"&&!group.subjects.some(x=>controlSubjectKey(x)===controlSubjectKey(name)))group.subjects.push(name);
-     }
-     if(String(reg.updatedAt||"")>group.updatedAt)group.updatedAt=String(reg.updatedAt||"");
-   }
-   const groups=[...grouped.values()];
-   const order=new Map(schoolClasses.map((name,index)=>[controlClassKey(name),index]));
-   groups.sort((a,b)=>(order.get(controlClassKey(a.className))??999)-(order.get(controlClassKey(b.className))??999)||a.department.localeCompare(b.department)||a.term.localeCompare(b.term)||a.session.localeCompare(b.session));
-   const rows=[];
-   const renderGroup=(g)=>{
-     const senior=/^SS\s*[123]$/i.test(g.className);
-     const effectiveCount=controlEffectiveSubjectCount(g.subjects);
-     const subjectText=g.subjects.map(esc).join(", ");
-     const electiveCount=g.subjects.filter(x=>/agricultural science|food\s*(and|&)\s*nutrition|technical drawing/i.test(x)).length;
-     const note=electiveCount>1?`<div style="font-size:11px;color:#64748b;margin-top:4px">Elective choices count as one subject slot.</div>`:"";
-     rows.push(`<tr><td><strong>${esc(g.className)}</strong></td><td>${esc(g.department||"All students")}</td><td>${esc([g.term,g.session].filter(Boolean).join(" · ")||"Legacy register")}</td><td style="min-width:260px;white-space:normal">${subjectText||'<span class="badge red">No subjects saved</span>'}${note}</td><td><strong>${effectiveCount}</strong></td><td>${esc(g.updatedAt?new Date(g.updatedAt).toLocaleDateString():"—")}</td></tr>`);
-   };
-   groups.forEach(renderGroup);
-   for(const cls of schoolClasses){
-     const classGroups=groups.filter(g=>controlClassKey(g.className)===controlClassKey(cls));
-     if(/^SS\s*[123]$/i.test(cls)){
-       const hasClassWide=classGroups.some(g=>g.department==="All students");
-       if(!hasClassWide){
-         for(const dept of ["Science","Arts","Commercial"]){
-           if(!classGroups.some(g=>g.department===dept))rows.push(`<tr><td><strong>${esc(cls)}</strong></td><td>${dept}</td><td>—</td><td><span class="badge red">Not registered</span></td><td>0</td><td>—</td></tr>`);
-         }
-       }
-     }else if(!classGroups.length){
-       rows.push(`<tr><td><strong>${esc(cls)}</strong></td><td>All students</td><td>—</td><td><span class="badge red">Not registered</span></td><td>0</td><td>—</td></tr>`);
-     }
-   }
-   if(!rows.length)rows.push('<tr><td colspan="6">No approved classes are available.</td></tr>');
-   if(table)table.innerHTML=rows.join("");
- }catch(e){
-   if(table)table.innerHTML=`<tr><td colspan="6">Could not load saved class registers: ${esc(e.message||"Unknown error")}</td></tr>`;
-   toast(e.message||"Could not load class subject registers.");
- }
-}
-window.loadSubjects = loadSubjects;
 
-// Keep the subject preview current while Control pastes or edits a class list.
-const bulkSubjectPasteInput=document.getElementById("bulkSubjectPaste");
-if(bulkSubjectPasteInput&&!bulkSubjectPasteInput.dataset.previewBound){
- bulkSubjectPasteInput.addEventListener("input",previewBulkSubjects);
- bulkSubjectPasteInput.dataset.previewBound="1";
+ if(!selectedSchool)return;
+
+
+ try{
+
+   const d=
+   await worker(
+     "list_subjects",
+     {school:selectedSchool}
+   );
+
+
+   subjectData=
+   d.subjects||[];
+
+
+   document
+   .getElementById("subjectTable")
+   .innerHTML=
+   subjectData.map(
+     s=>`
+
+<tr>
+
+<td>
+<strong>
+${esc(s.name||"")}
+</strong>
+</td>
+
+<td>
+${esc(s.id||"")}
+</td>
+
+<td>
+
+<span
+class="badge ${s.active!==false?"green":"red"}">
+
+${s.active!==false
+?"Active"
+:"Inactive"}
+
+</span>
+
+</td>
+
+</tr>
+
+`
+   ).join("")
+   ||
+   emptyRow(
+     3,
+     "No subjects found."
+   );
+
+ }catch(e){
+
+   toast(e.message);
+
+ }
+
 }
+
 
 /*
 ==================================================
@@ -6445,47 +6419,24 @@ POPULATE SUBJECT
 ==================================================
 */
 
-async function populateStaffSubjectSelector(preserveSelected=true){
- const select=document.getElementById("staffSubjects");
+function populateStaffSubjectSelector(){
+
+ const select=
+ document
+ .getElementById("staffSubjects");
+
  if(!select)return;
- const previous=preserveSelected?Array.from(select.selectedOptions).map(o=>o.value):[];
- const classes=[
-   document.getElementById("staffHomeroom")?.value||"",
-   ...selectedValues("staffClasses")
- ].filter(Boolean);
- const school=selectedSchool==="primary"?"primary":"college";
- let registers=[];
- try{
-   const data=await worker("list_class_subject_registers",{school});
-   registers=Array.isArray(data.registers)?data.registers:[];
- }catch(e){
-   select.innerHTML='<option value="" disabled>Unable to load registered subjects</option>';
-   toast(e.message||"Could not load registered subjects for staff assignment.");
-   return;
- }
- const canonStaffClass=value=>{let v=String(value||"").trim().toLowerCase().replace(/\s+/g," ");v=v.replace(/^(ss|jss) ?([123])$/,(_,p,n)=>p+" "+n);return v;};
- const classKeys=new Set(classes.map(canonStaffClass));
- const currentTerm=document.getElementById("bulkSubjectTerm")?.value||"";
- const currentSession=document.getElementById("bulkSubjectSession")?.value||"";
- const names=new Map();
- registers.filter(r=>classKeys.has(canonStaffClass(r.className)))
-   .filter(r=>(!currentTerm||!r.term||String(r.term).toLowerCase()===currentTerm.toLowerCase())&&(!currentSession||!r.session||String(r.session).toLowerCase()===currentSession.toLowerCase()))
-   .forEach(r=>(r.subjects||[]).forEach(name=>{const value=String(name||"").trim();if(value&&value.toLowerCase()!=="other")names.set(value.toLowerCase(),value);}));
- // Keep current assignments visible when editing, even if their class register is temporarily unavailable.
- previous.forEach(value=>{if(value&&value!=="Other")names.set(value.toLowerCase(),value);});
- select.innerHTML='<option value="" disabled>Select registered subjects from the chosen classes</option>'+[...names.values()].sort((a,b)=>a.localeCompare(b)).map(name=>`<option value="${escAttr(name)}" ${previous.some(x=>x.toLowerCase()===name.toLowerCase())?"selected":""}>${esc(name)}</option>`).join("")+'<option value="Other">Other — type subject name</option>';
- document.getElementById("staffOtherSubject")?.classList.add("hidden");
+
+
+ select.innerHTML=
+ subjectOptions([],selectedSchool);
+
+ document
+ .getElementById("staffOtherSubject")
+ .classList.add("hidden");
+
 }
 
-
-// Teacher subject choices are derived from the saved class registers.
-["staffClasses","staffHomeroom"].forEach(id=>{
- const node=document.getElementById(id);
- if(node && !node.dataset.subjectRegisterBound){
-   node.addEventListener("change",()=>populateStaffSubjectSelector(false));
-   node.dataset.subjectRegisterBound="1";
- }
-});
 
 /*
 ==================================================
@@ -6755,7 +6706,7 @@ msg=>{
 let studentClassSelection={className:"",placement:""};
 let pendingStudentImport=[];
 
-const BALAD_PRIMARY_CLASSES=["Pre-Nursery","Nursery 1","Nursery 2","KG","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"];
+const BALAD_PRIMARY_CLASSES=["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"];
 const BALAD_COLLEGE_JUNIOR=["JSS 1","JSS 2","JSS 3"];
 const BALAD_COLLEGE_SENIOR=["SS 1","SS 2","SS 3"];
 const BALAD_PRIMARY_ARMS=["A","B"];
@@ -8118,6 +8069,54 @@ if(createCmsAlbumButton){
 ========================================================= */
 let controlEditingStudent=null;
 
+// The edit modal was missing from the page markup even though the edit
+// controller expected its fields. Build it once so existing students can
+// be edited, including their senior department, without recreating records.
+function ensureControlStudentEditModal(){
+  if(document.getElementById("studentEditModal")) return;
+  const wrap=document.createElement("div");
+  wrap.className="modal-backdrop";
+  wrap.id="studentEditModal";
+  wrap.innerHTML=`
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="studentEditTitle">
+      <div class="modal-head">
+        <h2 id="studentEditTitle">Edit Student</h2>
+        <button class="modal-close" type="button" onclick="closeModal('studentEditModal')">×</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editStudentId">
+        <div class="form-grid">
+          <div class="field"><label>Student Name</label><input class="input" id="editStudentName"></div>
+          <div class="field"><label>Admission Number</label><input class="input" id="editStudentAdmission"></div>
+          <div class="field"><label>Class</label><select class="select" id="editStudentClass"></select></div>
+          <div class="field" id="editStudentDepartmentField"><label>Department</label>
+            <select class="select" id="editStudentDepartment">
+              <option value="">Select department</option>
+              <option value="Science">Science</option>
+              <option value="Arts">Arts</option>
+              <option value="Commercial">Commercial</option>
+            </select>
+          </div>
+          <div class="field" id="editStudentArmField"><label>Arm</label><select class="select" id="editStudentArm"><option value="">No arm</option></select></div>
+          <div class="field"><label>Gender</label><input class="input" id="editStudentGender"></div>
+          <div class="field"><label>Date of Birth</label><input class="input" id="editStudentDob" type="date"></div>
+          <div class="field"><label>Guardian Name</label><input class="input" id="editGuardianName"></div>
+          <div class="field"><label>Guardian Phone</label><input class="input" id="editGuardianPhone"></div>
+          <div class="field"><label>Guardian WhatsApp</label><input class="input" id="editGuardianWhatsapp"></div>
+          <div class="field"><label>Guardian Email</label><input class="input" id="editGuardianEmail" type="email"></div>
+          <div class="field"><label>Address</label><input class="input" id="editStudentAddress"></div>
+          <div class="field"><label>Result Access Code</label><input class="input" id="editResultAccessCode" readonly></div>
+        </div>
+        <p id="studentEditStatus" class="control-muted" role="status"></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" onclick="closeModal('studentEditModal')">Cancel</button>
+        <button class="btn btn-primary" type="button" id="saveStudentEditBtn" onclick="saveStudentEdit()">Save Changes</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+}
+
 function populateControlEditClasses(selected){
   const el=document.getElementById("editStudentClass");
   if(!el)return;
@@ -8158,6 +8157,7 @@ window.openStudentEditorById=function(id){
   window.openStudentEditor(student);
 };
 window.openStudentEditor=function(student){
+  ensureControlStudentEditModal();
   controlEditingStudent=student||null;
   if(!student?.studentId){toast("Student ID is missing.");return;}
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v==null?"":String(v)};

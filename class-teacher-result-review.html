@@ -371,7 +371,7 @@ td.name,th.name{text-align:left}
 <h2>Registered Subjects</h2>
 <p class="note">The registered subject list determines the expected subject count and completion status. For SS classes, save a separate list for each department. Changing a list does not delete previously saved scores.</p>
 <div class="controls" style="grid-template-columns:1fr 2fr">
-<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
+<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="Science">Science</option><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
 <div><label for="registeredSubjects">Subjects (one subject per line)</label><textarea id="registeredSubjects" rows="7" style="width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font:14px Arial"></textarea></div>
 </div>
 <div class="actions" style="margin-top:10px"><button class="secondary" id="loadRegisterBtn" type="button">Load Register</button><button class="secondary" id="saveRegisterBtn" type="button">Save Subject Register</button></div>
@@ -404,6 +404,7 @@ td.name,th.name{text-align:left}
 <th>S/N</th>
 <th class="name">STUDENT</th>
 <th>ADMISSION NO.</th>
+<th>DEPARTMENT</th>
 <th>SUBJECTS</th>
 <th>COMPLETED</th>
 <th>AVERAGE</th>
@@ -413,7 +414,7 @@ td.name,th.name{text-align:left}
 </thead>
 <tbody id="classResultsBody">
 <tr>
-<td class="empty" colspan="8">
+<td class="empty" colspan="9">
               No class result loaded.
             </td>
 </tr>
@@ -440,6 +441,7 @@ td.name,th.name{text-align:left}
 <div class="detail-grid">
 <div class="detail"><b>Class:</b> <span id="modalClass">—</span></div>
 <div class="detail"><b>Admission No.:</b> <span id="modalAdmission">—</span></div>
+<div class="detail"><b>Department:</b> <span id="modalDepartment">—</span></div>
 <div class="detail"><b>Term:</b> <span id="modalTerm">—</span></div>
 <div class="detail"><b>Average:</b> <span id="modalAverage">—</span></div>
 </div>
@@ -600,32 +602,41 @@ function subjectRows(student){
       : [];
 }
 
+function expectedSubjectRows(student){
+  const saved=subjectRows(student);
+  const registered=Array.isArray(student.registeredSubjects)?student.registeredSubjects:[];
+  if(!registered.length)return saved;
+  const byName=new Map(saved.map(item=>[String(item.subject||"").trim().toLowerCase(),item]));
+  return registered.map(name=>byName.get(String(name).trim().toLowerCase())||({
+    subject:name,ca:"",exam:"",total:"",grade:"",remark:"",_missing:true
+  }));
+}
+
 function isComplete(student){
   if(Number(student.expectedSubjectCount||0)>0) return Boolean(student.complete);
   return false;
 }
 
 function average(student){
-  if(Number.isFinite(Number(student.average)) && student.average !== "") return Number(student.average);
+  if(student.average !== null && student.average !== undefined &&
+     student.average !== "" && Number.isFinite(Number(student.average))) {
+    return Number(student.average);
+  }
   const rows=subjectRows(student);
-  if(!rows.length) return 0;
-
   let total=0;
   let count=0;
 
   rows.forEach(item=>{
-    const value=Number(
-      item.total ??
-      (Number(item.ca||0)+Number(item.exam||0))
-    );
-
-    if(!Number.isNaN(value)){
-      total+=value;
-      count++;
-    }
+    const ca=Number(item.ca), exam=Number(item.exam);
+    const hasScores=item.ca!==undefined && item.ca!==null && String(item.ca).trim()!=="" &&
+      item.exam!==undefined && item.exam!==null && String(item.exam).trim()!=="" &&
+      Number.isFinite(ca)&&ca>=0&&ca<=40&&Number.isFinite(exam)&&exam>=0&&exam<=60;
+    if(!hasScores)return;
+    const value=Number(item.total ?? (ca+exam));
+    if(Number.isFinite(value)){total+=value;count++;}
   });
 
-  return count ? total/count : 0;
+  return count ? total/count : null;
 }
 
 function renderStudents(students){
@@ -633,7 +644,7 @@ function renderStudents(students){
 
   if(!students.length){
     body.innerHTML=
-      `<tr><td colspan="8" class="empty">
+      `<tr><td colspan="9" class="empty">
         No students/results were returned for this class.
       </td></tr>`;
     return;
@@ -657,9 +668,10 @@ function renderStudents(students){
         </span>
       </td>
       <td>${escapeHtml(student.admissionNumber || "—")}</td>
-      <td>${Number(student.expectedSubjectCount||0)}</td>
-      <td>${Number(student.completedSubjectCount||0)} / ${Number(student.expectedSubjectCount||0)}</td>
-      <td>${rows.length ? avg.toFixed(1) + "%" : "—"}</td>
+      <td>${escapeHtml(student.department || "—")}</td>
+      <td>${student.subjectRegisterConfigured ? Number(student.expectedSubjectCount||0) : "Not configured"}</td>
+      <td>${student.subjectRegisterConfigured ? `${Number(student.completedSubjectCount||0)} / ${Number(student.expectedSubjectCount||0)}` : "Register missing"}</td>
+      <td>${avg !== null && rows.length ? avg.toFixed(1) + "%" : "—"}</td>
       <td class="${complete ? "good" : "warn"}">
         ${complete ? "Complete" : "Incomplete"}
       </td>
@@ -688,23 +700,25 @@ function renderStudents(students){
 }
 
 function updateSummary(students,status){
-  const complete=students.filter(isComplete).length;
+  if(!students.length){
+    document.getElementById("studentCount").textContent="No students";
+    document.getElementById("completeCount").textContent="—";
+    document.getElementById("missingCount").textContent="—";
+    document.getElementById("resultStatus").textContent="No active students";
+    document.getElementById("finalizeBtn").disabled=true;
+    document.getElementById("previewBtn").disabled=true;
+    return;
+  }
 
+  const complete=students.filter(isComplete).length;
   document.getElementById("studentCount").textContent=students.length;
   document.getElementById("completeCount").textContent=complete;
-  document.getElementById("missingCount").textContent=
-    Math.max(0,students.length-complete);
+  document.getElementById("missingCount").textContent=Math.max(0,students.length-complete);
+  document.getElementById("resultStatus").textContent=status||"Review";
 
-  document.getElementById("resultStatus").textContent=
-    status || "Review";
-
-  const canFinalize =
-    students.length > 0 &&
-    complete === students.length &&
-    String(status || "").toLowerCase() !== "finalized";
-
+  const canFinalize=complete===students.length&&String(status||"").toLowerCase()!=="finalized";
   document.getElementById("finalizeBtn").disabled=!canFinalize;
-  document.getElementById("previewBtn").disabled=students.length===0;
+  document.getElementById("previewBtn").disabled=false;
 }
 
 let currentStudents=[];
@@ -737,8 +751,16 @@ async function loadAssignedClass(){
       (role==="control"?"Control":"Class Teacher");
 
     if(!["control","class_teacher"].includes(role)){
-      throw new Error("This result review is available to Control, Management and Class Teachers.");
+      throw new Error("This result review is available to Control and assigned Class Teachers.");
     }
+
+    const controlOnlyFields=["principalCommentInput","principalNameInput","nextTermInput","resumptionDateInput"];
+    controlOnlyFields.forEach(id=>{
+      const field=document.getElementById(id);
+      if(field)field.disabled=role!=="control";
+    });
+    const subjectRegisterCard=document.getElementById("subjectRegisterCard");
+    if(subjectRegisterCard)subjectRegisterCard.style.display=role==="control"?"":"none";
 
     const select=document.getElementById("classSelect");
     select.innerHTML="";
@@ -756,19 +778,17 @@ async function loadAssignedClass(){
       });
       if(!select.options.length) throw new Error("No classes are available for this school section yet.");
     } else {
-      let classes=Array.isArray(session?.assignedClasses)?session.assignedClasses:[];
-      if(!classes.length){
-        const raw=sessionStorage.getItem("baladStaffAssignedClasses");
-        if(raw){try{classes=JSON.parse(raw)}catch(e){}}
-      }
+      // The full-class review belongs to the homeroom Class Teacher Of assignment,
+      // not every other class the same staff member may teach as a subject teacher.
+      const homeroom=session?.homeroom||session?.classTeacherOf||"";
       window.reviewSchool=session?.school || requestedSchool || "";
-      classes.forEach(item=>{
-        const name=typeof item==="string"?item:(item.className||item.class||item.name||"");
-        if(!name)return;
+      if(homeroom){
         const option=document.createElement("option");
-        option.value=canonReviewClass(name); option.textContent=canonReviewClass(name); select.appendChild(option);
-      });
-      if(!select.options.length) throw new Error("No Class Teacher class assignment was found in your staff session.");
+        option.value=canonReviewClass(homeroom);
+        option.textContent=canonReviewClass(homeroom);
+        select.appendChild(option);
+      }
+      if(!select.options.length) throw new Error("No Class Teacher Of assignment was found in your staff session.");
     }
 
     select.disabled=select.options.length<=1;
@@ -820,6 +840,12 @@ async function saveSubjectRegister(){
 }
 
 async function loadClassResults(){
+  if(classReviewLoading) return;
+  classReviewLoading = true;
+  const loadButton=document.getElementById("loadBtn");
+  const refreshButton=document.getElementById("refreshBtn");
+  if(loadButton) loadButton.disabled=true;
+  if(refreshButton) refreshButton.disabled=true;
   const className=
     document.getElementById("classSelect").value;
 
@@ -831,6 +857,9 @@ async function loadClassResults(){
 
   if(!className){
     setStatus("No assigned class is available.",true);
+    classReviewLoading=false;
+    if(loadButton) loadButton.disabled=false;
+    if(refreshButton) refreshButton.disabled=false;
     return;
   }
 
@@ -848,7 +877,7 @@ async function loadClassResults(){
         term,
         session,
         school:window.reviewSchool || "",
-        department:document.getElementById("departmentSelect")?.value || ""
+        department:""
       }
     );
 
@@ -875,14 +904,18 @@ async function loadClassResults(){
       className + " — " + termLabel + " — " + session;
 
     document.getElementById("reviewDescription").textContent=
-      "Review subject scores for the selected class. Control and Management can review and approve; Class Teachers review their assigned class.";
+      "Review subject scores for the selected class. Control can review all classes; each Class Teacher reviews their own homeroom class.";
 
     renderStudents(currentStudents);
     updateSummary(currentStudents,status);
 
     setStatus(
-      currentStudents.length +
-      " student result record(s) loaded."
+      !currentStudents.length
+        ? "No active students were found in this class."
+        : data.needsSubjectRegister
+          ? "Students loaded, but one or more class/department subject registers are not configured. Subject counts are withheld until the correct registers are saved."
+          : currentStudents.length + " student result record(s) loaded.",
+      !currentStudents.length || Boolean(data.needsSubjectRegister)
     );
 
   }catch(error){
@@ -894,6 +927,10 @@ async function loadClassResults(){
       error.message,
       true
     );
+  }finally{
+    classReviewLoading=false;
+    if(loadButton) loadButton.disabled=false;
+    if(refreshButton) refreshButton.disabled=false;
   }
 }
 
@@ -905,7 +942,7 @@ function openStudent(student){
   document.getElementById("studentAffective").value=toText(student.affective||student.affectiveAreas||student.affectiveSkills);
   document.getElementById("studentPsychomotor").value=toText(student.psychomotor||student.psychomotorSkills);
   document.getElementById("assessmentStatus").textContent="";
-  const rows=subjectRows(student);
+  const rows=expectedSubjectRows(student);
 
   document.getElementById("modalStudentName").textContent=
     student.studentName || student.name || "Student Result";
@@ -916,41 +953,40 @@ function openStudent(student){
   document.getElementById("modalAdmission").textContent=
     student.admissionNumber || "—";
 
+  document.getElementById("modalDepartment").textContent=
+    student.department || "—";
+
   document.getElementById("modalTerm").textContent=
     currentTerm || "—";
 
+  const studentAverage=average(student);
   document.getElementById("modalAverage").textContent=
-    rows.length ? average(student).toFixed(1)+"%" : "—";
+    studentAverage !== null ? studentAverage.toFixed(1)+"%" : "—";
 
   const body=document.getElementById("studentDetailBody");
 
   if(!rows.length){
     body.innerHTML=
-      "<tr><td colspan='6'>No subject result records.</td></tr>";
+      `<tr><td colspan="6">${student.subjectRegisterConfigured ? "No subject result records." : "Subject register not configured for this class/department."}</td></tr>`;
   }else{
     body.innerHTML="";
 
     rows.forEach(item=>{
-      const total =
-        Number(
-          item.total ??
-          (Number(item.ca||0)+Number(item.exam||0))
-        );
-
+      const ca=Number(item.ca), exam=Number(item.exam);
       const complete =
-        item.ca !== undefined &&
-        item.ca !== "" &&
-        item.exam !== undefined &&
-        item.exam !== "";
+        item.ca !== undefined && item.ca !== null && String(item.ca).trim() !== "" &&
+        item.exam !== undefined && item.exam !== null && String(item.exam).trim() !== "" &&
+        Number.isFinite(ca)&&ca>=0&&ca<=40&&Number.isFinite(exam)&&exam>=0&&exam<=60;
+      const total = complete ? Number(item.total ?? (ca+exam)) : null;
 
       const tr=document.createElement("tr");
 
       tr.innerHTML=`
         <td class="name">${escapeHtml(item.subject || "—")}</td>
-        <td>${escapeHtml(item.ca ?? "—")}</td>
-        <td>${escapeHtml(item.exam ?? "—")}</td>
-        <td>${Number.isNaN(total) ? "—" : total}</td>
-        <td>${escapeHtml(item.grade || "Auto")}</td>
+        <td>${complete ? escapeHtml(item.ca) : "—"}</td>
+        <td>${complete ? escapeHtml(item.exam) : "—"}</td>
+        <td>${total !== null && Number.isFinite(total) ? total : "—"}</td>
+        <td>${escapeHtml(item.grade || (complete ? "Auto" : "—"))}</td>
         <td class="${complete ? "good" : "warn"}">
           ${complete ? "Complete" : "Missing Score"}
         </td>
@@ -1070,7 +1106,7 @@ document.getElementById("loadBtn")
   .addEventListener("click",async()=>{await loadClassResults();await loadSubjectRegister();});
 if(document.getElementById("loadRegisterBtn")) document.getElementById("loadRegisterBtn").addEventListener("click",loadSubjectRegister);
 if(document.getElementById("saveRegisterBtn")) document.getElementById("saveRegisterBtn").addEventListener("click",saveSubjectRegister);
-if(document.getElementById("departmentSelect")) document.getElementById("departmentSelect").addEventListener("change",async()=>{await loadClassResults();await loadSubjectRegister();});
+if(document.getElementById("departmentSelect")) document.getElementById("departmentSelect").addEventListener("change",loadSubjectRegister);
 if(document.getElementById("classSelect")) document.getElementById("classSelect").addEventListener("change",()=>{configureRegisterPanel();loadSubjectRegister();});
 
 document.getElementById("refreshBtn")
@@ -1095,11 +1131,15 @@ document.getElementById("studentModal")
 document.getElementById("previewBtn")
   .addEventListener("click",()=>{
     if(!currentStudents.length){setStatus("No student result is available to preview.",true);return;}
-    sessionStorage.setItem("classResultPreview",JSON.stringify({
-      students:currentStudents, className:currentClass, term:currentTerm, session:currentSession,
-      school:window.reviewSchool||"", settings:currentPayload?.settings||{}
-    }));
-    window.location.href="class-result-preview.html";
+    try{
+      sessionStorage.setItem("classResultPreview",JSON.stringify({
+        students:currentStudents, className:currentClass, term:currentTerm, session:currentSession,
+        school:window.reviewSchool||"", settings:currentPayload?.settings||{}
+      }));
+      window.location.href="class-result-preview.html";
+    }catch(error){
+      setStatus("Unable to prepare the result preview: "+error.message,true);
+    }
   });
 
 (async function start(){

@@ -2035,6 +2035,22 @@ Select a school first.
 ← School Menu
 </button>
 </div>
+<div class="card" style="margin-bottom:16px">
+<div class="card-head"><h3>Bulk Class Subject Setup</h3></div>
+<div class="card-body">
+<p>Choose a class, paste its complete subject list, review the detected subjects, then save once. Shared groups receive the same list automatically: Nursery 2/KG, Nursery 3/JG, Basic 1–3, Basic 4–5 and JSS 2/JSS 3. Playground (Pre-Nursery) and Nursery 1 have separate lists. JSS 1 has its own separate register. JSS 1 starts with 15 subjects; JSS 2/JSS 3 share a list starting with 18 subjects. These are starting counts, not fixed limits. SS 1–3 are saved separately by department. Enter one subject per line, or separate subjects with commas.</p>
+<div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+<div><label class="form-label" for="bulkSubjectClass">Class</label><select class="input" id="bulkSubjectClass"><option value="">Select class</option></select></div>
+<div><label class="form-label" for="bulkSubjectDepartment">Department (Senior College only)</label><input class="input" id="bulkSubjectDepartment" placeholder="e.g. Science Agricultural"></div>
+<div><label class="form-label" for="bulkSubjectTerm">Term</label><select class="input" id="bulkSubjectTerm"><option value="First Term">First Term</option><option value="Second Term">Second Term</option><option value="Third Term">Third Term</option></select></div>
+<div><label class="form-label" for="bulkSubjectSession">Academic Session</label><input class="input" id="bulkSubjectSession" placeholder="e.g. 2026/2027"></div>
+</div>
+<div style="margin-top:12px"><label class="form-label" for="bulkSubjectPaste">Paste all subjects</label><textarea class="input" id="bulkSubjectPaste" rows="10" style="width:100%;min-height:180px" placeholder="English Language&#10;Mathematics&#10;Biology&#10;Chemistry"></textarea></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px"><button type="button" class="btn btn-small" onclick="previewBulkSubjects()">Preview subjects</button><span id="bulkSubjectCount">No subjects detected yet.</span></div>
+<div id="bulkSubjectPreview" style="margin-top:10px"></div>
+<div style="margin-top:12px"><button type="button" class="btn" onclick="saveBulkClassSubjects()">Save complete class subject list</button></div>
+<p style="font-size:12px;margin-top:10px">Saving replaces the current subject register for this class, term, session and department. Previous register history and saved student results are preserved.</p>
+</div></div>
 <div class="card">
 <div class="card-head">
 <h3>
@@ -2377,15 +2393,11 @@ Department
 <option value="">
 Not applicable
 </option>
-<option value="Science">
-Science
-</option>
-<option value="Arts">
-Arts
-</option>
-<option value="Commercial">
-Commercial
-</option>
+<option value="Science">Science (general)</option>
+<option value="Science">Science</option><option value="Science - Agricultural Science">Science - Agricultural Science</option>
+<option value="Science - Food and Nutrition">Science - Food and Nutrition</option>
+<option value="Arts">Arts</option>
+<option value="Commercial">Commercial</option>
 </select>
 </div>
 <div class="field">
@@ -2674,7 +2686,7 @@ CLASS OPTIONS
 */
 
 const PRIMARY_CLASSES=[
- "Playground", "KG", "Nursery 1", "Nursery 2",
+ "Playground", "KG", "Nursery 1", "Nursery 2", "Nursery 3", "JG",
  "Basic 1", "Basic 2", "Basic 3", "Basic 4", "Basic 5A", "Basic 5B"
 ];
 
@@ -2770,6 +2782,7 @@ window.showSection=function(section){
 
  if(section==="subjects"){
    loadSubjects();
+   loadClasses().then(populateBulkSubjectClasses);
  }
 
  if(section==="notifications"){
@@ -5875,7 +5888,7 @@ ${esc(c.name||"")}
 
 <td>
 ${
- c.school==="secondary"
+ (c.school==="secondary"||c.school==="college")
  ?"College"
  :"Nursery & Primary"
 }
@@ -6004,6 +6017,51 @@ async function(){
 SUBJECTS
 ==================================================
 */
+
+function populateBulkSubjectClasses(){
+ const select=document.getElementById("bulkSubjectClass");
+ if(!select)return;
+ const current=select.value;
+ select.innerHTML='<option value="">Select class</option>'+classData.map(c=>`<option value="${esc(c.name||"")}">${esc(c.name||"")}</option>`).join("");
+ if(current)select.value=current;
+}
+
+function parseBulkSubjectNames(){
+ const raw=document.getElementById("bulkSubjectPaste")?.value||"";
+ const seen=new Set();
+ return raw.split(/[\n,;\r]+/).map(x=>x.trim()).filter(x=>{
+   const key=x.toLocaleLowerCase();
+   if(!x||key==="other"||seen.has(key))return false;
+   seen.add(key);return true;
+ });
+}
+
+function previewBulkSubjects(){
+ const names=parseBulkSubjectNames();
+ const count=document.getElementById("bulkSubjectCount");
+ const preview=document.getElementById("bulkSubjectPreview");
+ if(count)count.textContent=names.length?`${names.length} unique subject(s) detected`:"No subjects detected yet";
+ if(preview)preview.innerHTML=names.length?`<ol style="columns:2;column-gap:28px">${names.map(n=>`<li>${esc(n)}</li>`).join("")}</ol>`:'<p>No subjects detected. Paste a list first.</p>' ;
+ return names;
+}
+
+async function saveBulkClassSubjects(){
+ const className=document.getElementById("bulkSubjectClass")?.value||"";
+ const department=document.getElementById("bulkSubjectDepartment")?.value.trim()||"";
+ const term=document.getElementById("bulkSubjectTerm")?.value||"";
+ const session=document.getElementById("bulkSubjectSession")?.value.trim()||"";
+ const subjects=previewBulkSubjects();
+ if(!className){toast("Select a class first.");return;}
+ if(!session){toast("Enter the academic session.");return;}
+ if(!term){toast("Select the term.");return;}
+ if(/^SS/i.test(className)&&!department){toast("Enter the Senior College department for this subject combination.");return;}
+ if(!subjects.length){toast("Paste at least one subject.");return;}
+ if(!confirm(`Save ${subjects.length} subjects for ${className}${department?" — "+department:""}, ${term}, ${session}? The previous register will be kept in history.`))return;
+ try{
+   const result=await worker("save_class_subject_register",{school:selectedSchool,className,department,term,session,subjects});
+   toast(result.message||"Class subject list saved.");
+ }catch(e){toast(e.message||"Could not save the subject list.");}
+}
 
 async function loadSubjects(){
 
@@ -6149,56 +6207,33 @@ SELECTOR HELPERS
 ==================================================
 */
 
-function classOptions(
- selected="",
- school=selectedSchool
-){
-
- const list=
- school==="secondary"
- ?COLLEGE_CLASSES
- :PRIMARY_CLASSES;
-
-
- return `
-<option value="">
-Select class
-</option>
-`+
-list.map(
- c=>
- `<option
- value="${escAttr(c)}"
- ${selected===c?"selected":""}>
- ${esc(c)}
- </option>`
-).join("");
-
+function classesForSchool(school=selectedSchool) {
+  const normalized = school === "secondary" || school === "college" ? "college" : "primary";
+  const sources = [
+    ...(Array.isArray(classData) ? classData : []),
+    ...(typeof studentClassCatalog !== "undefined" && Array.isArray(studentClassCatalog) ? studentClassCatalog : [])
+  ];
+  const dynamic = [...new Set(sources.filter(item => {
+    const itemSchool = String(item.school || "").toLowerCase();
+    return itemSchool === normalized || (normalized === "college" && itemSchool === "secondary");
+  }).map(item => String(item.name || item.className || "").trim()).filter(Boolean))];
+  if (dynamic.length) return dynamic;
+  return normalized === "college" ? COLLEGE_CLASSES : PRIMARY_CLASSES;
 }
 
-
-function classOptionsMulti(
- selected=[],
- school=selectedSchool
-){
-
- const list=
- school==="secondary"
- ?COLLEGE_CLASSES
- :PRIMARY_CLASSES;
-
-
- return list.map(
- c=>
- `<option
- value="${escAttr(c)}"
- ${selected.includes(c)?"selected":""}>
- ${esc(c)}
- </option>`
- ).join("");
-
+function classOptions(selected="",school=selectedSchool){
+  const list=classesForSchool(school);
+  return '<option value="">Select class</option>'+list.map(c=>
+    `<option value="${escAttr(c)}" ${selected===c?"selected":""}>${esc(c)}</option>`
+  ).join("");
 }
 
+function classOptionsMulti(selected=[],school=selectedSchool){
+  const list=classesForSchool(school);
+  return list.map(c=>
+    `<option value="${escAttr(c)}" ${selected.includes(c)?"selected":""}>${esc(c)}</option>`
+  ).join("");
+}
 
 function subjectOptions(
  selected="",
@@ -6229,48 +6264,21 @@ list.map(
 }
 
 
-function departmentOptions(
- selected="",
- school=selectedSchool
-){
-
- if(school!=="secondary"){
-
-   return `
-<option value="">
-Not applicable
-</option>
-`;
-
- }
-
-
- return `
-<option value="">
-Select department
-</option>
-
-<option
-value="Science"
-${selected==="Science"?"selected":""}>
-Science
-</option>
-
-<option
-value="Arts"
-${selected==="Arts"?"selected":""}>
-Arts
-</option>
-
-<option
-value="Commercial"
-${selected==="Commercial"?"selected":""}>
-Commercial
-</option>
-`;
-
+function departmentOptions(selected="",school=selectedSchool){
+  if(school!=="secondary"&&school!=="college"){
+    return '<option value="">Not applicable</option>';
+  }
+  const options=[
+    "Science",
+    "Science - Agricultural Science",
+    "Science - Food and Nutrition",
+    "Arts",
+    "Commercial"
+  ];
+  return '<option value="">Select department</option>'+options.map(value=>
+    `<option value="${escAttr(value)}" ${selected===value?"selected":""}>${esc(value)}</option>`
+  ).join("");
 }
-
 
 /*
 ==================================================
@@ -6309,18 +6317,17 @@ POPULATE STUDENT CLASS
 ==================================================
 */
 
-function populateStudentClassSelector(){
-
- const select=
- document
- .getElementById("studentClass");
-
- if(!select)return;
-
-
- select.innerHTML=
- classOptions("",selectedSchool);
-
+async function populateStudentClassSelector(){
+  const select=document.getElementById("studentClass");
+  if(!select)return;
+  try{
+    const data=await worker("list_classes",{school:selectedSchool});
+    studentClassCatalog=Array.isArray(data.classes)?data.classes:[];
+    classData=studentClassCatalog;
+  }catch(error){
+    toast("Unable to load the current class catalogue: "+error.message);
+  }
+  select.innerHTML=classOptions("",selectedSchool);
 }
 
 
@@ -6617,11 +6624,12 @@ msg=>{
 let studentClassSelection={className:"",placement:""};
 let pendingStudentImport=[];
 
-const BALAD_PRIMARY_CLASSES=["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"];
+const BALAD_PRIMARY_CLASSES=["Playground","KG","Nursery 1","Nursery 2","Nursery 3","JG","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"];
 const BALAD_COLLEGE_JUNIOR=["JSS 1","JSS 2","JSS 3"];
 const BALAD_COLLEGE_SENIOR=["SS 1","SS 2","SS 3"];
+let studentClassCatalog=[];
 const BALAD_PRIMARY_ARMS=["A","B"];
-const BALAD_SENIOR_DEPARTMENTS=["Science","Arts","Commercial"];
+const BALAD_SENIOR_DEPARTMENTS=["Science","Science - Agricultural Science","Science - Food and Nutrition","Arts","Commercial"];
 
 
 function canonStudentClass(value) {
@@ -6634,29 +6642,45 @@ function canonStudentClass(value) {
 }
 
 function studentClassList(){
-  return selectedSchool==="secondary" ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR] : BALAD_PRIMARY_CLASSES;
+  const list=classesForSchool(selectedSchool);
+  return list.length?list:(selectedSchool==="secondary"?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:BALAD_PRIMARY_CLASSES);
 }
 function studentPlacementList(className){
   if(selectedSchool!=="secondary") return ["Whole class"];
-  if(/^SS [123]$/i.test(className||"")) return BALAD_SENIOR_DEPARTMENTS;
+  if(/^SS [123]$/i.test(className||"")) return ["Whole class",...BALAD_SENIOR_DEPARTMENTS];
   return ["Whole class"];
 }
 function studentPlacementLabel(className, placement){
-  if(!placement || placement==="Whole class") return className;
+  if(!placement || placement==="Whole class") return `${className} — Whole class`;
   return `${className} — ${placement}`;
+}
+function studentDepartmentMatches(s, placement){
+  const combined=[s?.department,s?.stream,s?.subjectCombination,s?.scienceOption,s?.departmentOption,s?.courseCombination]
+    .map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
+  const target=String(placement||"").toLowerCase();
+  if(target.includes("agricultural"))return combined.includes("agricultural");
+  if(target.includes("food"))return combined.includes("food and nutrition")||combined.includes("food & nutrition")||combined.includes("food-nutrition");
+  if(target==="science")return combined.includes("science")&&!combined.includes("agricultural")&&!combined.includes("food and nutrition")&&!combined.includes("food & nutrition");
+  if(target==="arts")return /\barts?\b/.test(combined);
+  if(target==="commercial")return /\bcommercial\b|\bcommerce\b/.test(combined);
+  return combined.includes(target);
 }
 function studentMatchesPlacement(s){
   if(!s) return false;
   if(canonStudentClass(s.className||s.class).toLowerCase()!==canonStudentClass(studentClassSelection.className).toLowerCase()) return false;
   if(!studentClassSelection.placement || studentClassSelection.placement==="Whole class") return true;
-  return String(s.arm||s.department||"").trim().toLowerCase()===String(studentClassSelection.placement).trim().toLowerCase();
+  return studentDepartmentMatches(s,studentClassSelection.placement);
 }
 
 window.loadStudents=async function(){
   if(!selectedSchool)return;
   try{
-    const d=await worker("list_students",{school:selectedSchool});
+    const [d,classResponse]=await Promise.all([
+      worker("list_students",{school:selectedSchool}),
+      worker("list_classes",{school:selectedSchool})
+    ]);
     studentData=d.students||[];
+    studentClassCatalog=Array.isArray(classResponse.classes)?classResponse.classes:[];
     renderStudentClassCards();
     if(studentClassSelection.className) renderClassStudents();
   }catch(e){toast(e.message);}
@@ -6667,23 +6691,36 @@ window.renderStudentClassCards=function(){
     const rows=studentData.filter(s=>canonStudentClass(s.className||s.class).toLowerCase()===canonStudentClass(name).toLowerCase());
     const placements=studentPlacementList(name);
     const chips=placements.map(p=>{
-      const n=p==="Whole class"?rows.length:rows.filter(s=>String(s.arm||s.department||"").toLowerCase()===p.toLowerCase()).length;
+      const n=p==="Whole class"?rows.length:rows.filter(s=>studentDepartmentMatches(s,p)).length;
       return `<span class="placement-chip">${esc(p)}: ${n}</span>`;
     }).join("");
     return `<button class="student-class-card" onclick="openStudentClass('${escAttr(name)}')"><div class="class-top"><h3>${esc(name)}</h3><span class="count">${rows.length}</span></div><p>Open class to add, import or manage students</p><div class="placement-chips">${chips}</div></button>`;
   };
+  const catalog=studentClassCatalog.length?studentClassCatalog:(Array.isArray(classData)?classData:[]);
+  const names=studentClassList();
+  const sectionOf=item=>{
+    const section=String(item.section||"").toLowerCase();
+    const name=String(item.name||item.className||"");
+    if(section==="primary"||section==="junior"||section==="senior")return section;
+    if(/^SS/i.test(name))return "senior";
+    if(/^JSS/i.test(name))return "junior";
+    return "primary";
+  };
+  const primaryNames=selectedSchool==="secondary"?[]:(catalog.length?catalog.filter(x=>sectionOf(x)==="primary").map(x=>x.name):names);
+  const juniorNames=selectedSchool==="secondary"?(catalog.length?catalog.filter(x=>sectionOf(x)==="junior").map(x=>x.name):BALAD_COLLEGE_JUNIOR):[];
+  const seniorNames=selectedSchool==="secondary"?(catalog.length?catalog.filter(x=>sectionOf(x)==="senior").map(x=>x.name):BALAD_COLLEGE_SENIOR):[];
   const primary=document.getElementById("primaryStudentClassCards");
   const junior=document.getElementById("juniorStudentClassCards");
   const senior=document.getElementById("seniorStudentClassCards");
-  if(primary) primary.innerHTML=selectedSchool==="secondary"?"<div class='control-muted'>Select Nursery &amp; Primary from the School menu.</div>":BALAD_PRIMARY_CLASSES.map(makeCard).join("");
-  if(junior) junior.innerHTML=selectedSchool==="secondary"?BALAD_COLLEGE_JUNIOR.map(makeCard).join(""):"<div class='control-muted'>Select College from the School menu.</div>";
-  if(senior) senior.innerHTML=selectedSchool==="secondary"?BALAD_COLLEGE_SENIOR.map(makeCard).join(""):"<div class='control-muted'>Select College from the School menu.</div>";
+  if(primary) primary.innerHTML=selectedSchool==="secondary"?"<div class='control-muted'>Select Nursery &amp; Primary from the School menu.</div>":primaryNames.map(makeCard).join("")||"<div class='control-muted'>No active classes found.</div>";
+  if(junior) junior.innerHTML=selectedSchool==="secondary"?juniorNames.map(makeCard).join("")||"<div class='control-muted'>No active junior classes found.</div>":"<div class='control-muted'>Select College from the School menu.</div>";
+  if(senior) senior.innerHTML=selectedSchool==="secondary"?seniorNames.map(makeCard).join("")||"<div class='control-muted'>No active senior classes found.</div>":"<div class='control-muted'>Select College from the School menu.</div>";
 };
 
 window.openStudentClass=function(className){
   studentClassSelection.className=className;
   const placements=studentPlacementList(className);
-  studentClassSelection.placement=placements.length===1?placements[0]:"";
+  studentClassSelection.placement=placements.includes("Whole class")?"Whole class":(placements.length===1?placements[0]:"");
   document.getElementById("studentClassHome").classList.add("hidden");
   document.getElementById("studentClassWorkspace").classList.remove("hidden");
   document.getElementById("studentImportPanel").classList.add("hidden");
@@ -6756,7 +6793,7 @@ window.downloadStudentTemplate=function(){
     "School":selectedSchool==="secondary"?"College":"Nursery & Primary",
     "Class":cls,
     "Arm":"",
-    "Department":selectedSchool==="secondary"&&/^SS [123]$/i.test(cls)?(placement||"Science"):""
+    "Department":selectedSchool==="secondary"&&/^SS [123]$/i.test(cls)&&placement!=="Whole class"?(placement||""):""
   }];
   const ws=XLSX.utils.json_to_sheet(rows);
   ws["!cols"]=[{wch:24},{wch:20},{wch:12},{wch:14},{wch:24},{wch:18},{wch:18},{wch:28},{wch:30},{wch:36},{wch:18},{wch:18},{wch:12},{wch:18}];
@@ -6818,7 +6855,7 @@ function validateStudentImportRows(raw){
     if(selectedSchool!=="secondary"){
       if(dept)errors.push("Department is not used in Nursery & Primary");
     }else if(/^SS [123]$/i.test(cls)){
-      if(!BALAD_SENIOR_DEPARTMENTS.map(x=>x.toLowerCase()).includes(dept.toLowerCase()))errors.push("SS1–SS3 requires Science, Arts or Commercial");
+      if(!BALAD_SENIOR_DEPARTMENTS.map(x=>x.toLowerCase()).includes(dept.toLowerCase()))errors.push("SS1–SS3 requires a valid department/subject combination.");
       if(arm)errors.push("College does not use arms");
     }else{
       if(dept||arm)errors.push("JSS1–JSS3 does not use arm or department");
@@ -6866,9 +6903,9 @@ window.showSection=function(section){
 };
 
 /* Quick-add now follows the same class rules and requires admission number. */
-window.openStudentModal=function(){
+window.openStudentModal=async function(){
   if(!selectedSchool){toast("Choose a school first.");return;}
-  populateStudentClassSelector();
+  await populateStudentClassSelector();
   const prefix=selectedSchool==="secondary"?"COL-STU-":"PRI-STU-";
   document.getElementById("studentSlot").value=findNextStudentSlot(prefix);
   const cls=document.getElementById("studentClass");
@@ -7650,17 +7687,25 @@ window.deleteCmsStaff=async function(id){
 };
 
 /* ---------- STUDENT PHOTOS ---------- */
-window.cmsStudentSchoolChanged=function(){
+window.cmsStudentSchoolChanged=async function(){
   const school=val("cmsStudentSchool")||"primary";
   const select=document.getElementById("cmsStudentClass"); if(!select)return;
-  const classes=school==="secondary"?COLLEGE_CLASSES:PRIMARY_CLASSES;
+  select.innerHTML='<option value="">Loading classes...</option>';
+  let classes=[];
+  try{
+    const data=await worker("list_classes",{school});
+    classes=(data.classes||[]).map(x=>String(x.name||x.className||"").trim()).filter(Boolean);
+  }catch(error){
+    classes=classesForSchool(school);
+    toast("Using the available class list: "+error.message);
+  }
   select.innerHTML='<option value="">Select class</option>'+classes.map(x=>`<option value="${cmsEsc(x)}">${cmsEsc(x)}</option>`).join("");
   document.getElementById("cmsStudentTable").innerHTML=emptyRow(5,"Select a class to load students.");
 };
 window.loadCmsStudentPhotos=async function(){
   const school=val("cmsStudentSchool"), cls=val("cmsStudentClass"); if(!cls)return;
   try{
-    const d=await worker("list_students",{school}); cmsStudentCache=(d.students||[]).filter(s=>canonStudentClass(s.className||s.class).toLowerCase()===canonStudentClass(cls).toLowerCase());
+    const d=await worker("list_students",{school,className:cls}); cmsStudentCache=(d.students||[]).filter(s=>canonStudentClass(s.className||s.class).toLowerCase()===canonStudentClass(cls).toLowerCase());
     const body=document.getElementById("cmsStudentTable");
     body.innerHTML=cmsStudentCache.map(s=>`<tr>
       <td>${s.passportUrl?`<img class="cms-thumb" src="${cmsEsc(s.passportUrl)}" alt="">`:`<div class="cms-thumb" style="display:flex;align-items:center;justify-content:center;background:#f1f4f2">No photo</div>`}</td>
@@ -7980,14 +8025,19 @@ if(createCmsAlbumButton){
 ========================================================= */
 let controlEditingStudent=null;
 
-function populateControlEditClasses(selected){
+async function populateControlEditClasses(selected){
   const el=document.getElementById("editStudentClass");
   if(!el)return;
   const school=controlEditingStudent?.school||selectedSchool;
-  const classes=school==="secondary"
-    ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]
-    : BALAD_PRIMARY_CLASSES;
   const wanted=canonStudentClass(selected||"");
+  let classes=[];
+  try{
+    const data=await worker("list_classes",{school});
+    classes=(data.classes||[]).map(x=>String(x.name||x.className||"").trim()).filter(Boolean);
+  }catch(error){
+    classes=classesForSchool(school);
+  }
+  if(wanted&&!classes.some(x=>canonStudentClass(x).toLowerCase()===wanted.toLowerCase()))classes.push(wanted);
   el.innerHTML='<option value="">Select class</option>'+
     classes.map(c=>`<option value="${esc(canonStudentClass(c))}">${esc(canonStudentClass(c))}</option>`).join("");
   el.value=wanted;
@@ -7999,13 +8049,15 @@ function refreshControlEditPlacement(){
   const arm=document.getElementById("editStudentArm");
   const dept=document.getElementById("editStudentDepartment");
   if(!arm||!dept)return;
-  if(school!=="secondary"){
+  const isCollege=school==="secondary"||school==="college";
+  if(!isCollege){
     arm.closest(".field").style.display="none";
     dept.closest(".field").style.display="none";
     arm.value="";
   }else if(/^SS [123]$/i.test(cls)){
     arm.closest(".field").style.display="none";
     dept.closest(".field").style.display="";
+    dept.innerHTML='<option value="">Select department</option>'+BALAD_SENIOR_DEPARTMENTS.map(x=>`<option value="${escAttr(x)}">${esc(x)}</option>`).join("");
     dept.value=controlEditingStudent?.department||"";
   }else{
     arm.closest(".field").style.display="none";
@@ -8014,12 +8066,12 @@ function refreshControlEditPlacement(){
   }
 }
 
-window.openStudentEditorById=function(id){
+window.openStudentEditorById=async function(id){
   const student=studentData.find(x=>String(x.studentId||x.id||"")===String(id||""));
   if(!student){toast("Student record not found. Refresh the list and try again.");return;}
-  window.openStudentEditor(student);
+  await window.openStudentEditor(student);
 };
-window.openStudentEditor=function(student){
+window.openStudentEditor=async function(student){
   controlEditingStudent=student||null;
   if(!student?.studentId){toast("Student ID is missing.");return;}
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v==null?"":String(v)};
@@ -8034,7 +8086,7 @@ window.openStudentEditor=function(student){
   set("editGuardianEmail",student.guardianEmail);
   set("editStudentAddress",student.address);
   set("editResultAccessCode",student.resultAccessCode);
-  populateControlEditClasses(student.className||student.class);
+  await populateControlEditClasses(student.className||student.class);
   refreshControlEditPlacement();
   document.getElementById("editStudentClass").onchange=refreshControlEditPlacement;
   document.getElementById("studentEditStatus").textContent="";
@@ -8064,7 +8116,7 @@ window.saveStudentEdit=async function(){
       address:val("editStudentAddress"),
       school,
       arm:"",
-      department:school==="secondary"&&/^SS [123]$/i.test(cls)?val("editStudentDepartment"):""
+      department:(school==="secondary"||school==="college")&&/^SS [123]$/i.test(cls)?val("editStudentDepartment"):""
     };
     await worker("update_student",{studentId:id,updates});
     toast("Student updated successfully.");

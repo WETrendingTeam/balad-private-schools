@@ -60,11 +60,14 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div><b>SESSION:</b> <span id="session">—</span></div>
       <div><b>TERM:</b> <span id="term">—</span></div>
       <div><b>NAME OF STUDENT:</b> <span id="studentName">—</span></div>
+      <div><b>ADMISSION NO.:</b> <span id="admissionNumber">—</span></div>
       <div><b>CLASS:</b> <span id="studentClass">—</span></div>
       <div><b>ARM:</b> <span id="studentArm">—</span></div>
       <div><b>DEPARTMENT:</b> <span id="studentDepartment">—</span></div>
       <div><b>GENDER:</b> <span id="studentGender">—</span></div>
+      <div><b>DATE OF BIRTH:</b> <span id="studentDOB">—</span></div>
       <div><b>AGE:</b> <span id="studentAge">—</span></div>
+      <div><b>HOUSE:</b> <span id="studentHouse">—</span></div>
       <div><b>ATTENDANCE:</b> <span id="studentAttendance">—</span></div>
       <div><b>DAYS SCHOOL OPENED:</b> <span id="schoolDays">—</span></div>
       <div><b>DAYS PRESENT:</b> <span id="presentDays">—</span></div>
@@ -73,13 +76,14 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
     </section>
     <div class="section">COGNITIVE — ACADEMIC PERFORMANCE</div>
     <table>
-      <thead><tr><th>S/N</th><th>SUBJECT</th><th>CA 40</th><th>EXAM 60</th><th>TOTAL 100</th><th>GRADE</th><th>REMARK</th></tr></thead>
+      <thead><tr><th>S/N</th><th>SUBJECT</th><th>CA 40</th><th>EXAM 60</th><th>TOTAL 100</th><th>GRADE</th><th>REMARK</th><th>STATUS</th></tr></thead>
       <tbody id="resultsBody"></tbody>
     </table>
     <div class="summary">
       <div class="summary-item"><div class="summary-label">TOTAL SCORE</div><div class="summary-value" id="totalScore">—</div></div>
       <div class="summary-item"><div class="summary-label">CURRENT AVERAGE</div><div class="summary-value" id="currentAverage">—</div></div>
       <div class="summary-item"><div class="summary-label">SUBJECTS</div><div class="summary-value" id="subjectCount">—</div></div>
+      <div class="summary-item"><div class="summary-label">COMPLETION</div><div class="summary-value" id="completionStatus">—</div></div>
     </div>
     <div class="section">AFFECTIVE AND PSYCHOMOTOR ASSESSMENT</div>
     <div class="info" id="assessmentInfo">
@@ -108,52 +112,84 @@ const empty=document.getElementById("empty");
 
 function esc(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;")}
 function render(){
- const student=students[Number(select.value)||0];
- if(!student)return;
- const results=Array.isArray(student.results)?student.results:[];
- const section=results[0]?.section || (/^JSS/i.test(student.className||"")?"junior":/^SS/i.test(student.className||"")?"senior":"primary");
- const primary=section==="primary";
- const school=primary?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE";
- document.getElementById("schoolName").textContent=school;
- document.getElementById("footer").textContent="© "+school;
- document.getElementById("reportTitle").textContent=
-   section==="primary"?"PROGRESS REPORT SHEET FOR NURSERY AND PRIMARY SCHOOL":
-   section==="junior"?"PROGRESS REPORT SHEET FOR JUNIOR SECONDARY SCHOOL":
-   "PROGRESS REPORT SHEET FOR SENIOR SECONDARY SCHOOL";
- document.getElementById("session").textContent=results[0]?.session||payload.session||"—";
- document.getElementById("term").textContent=({first:"FIRST TERM",second:"SECOND TERM",third:"THIRD TERM"})[String(payload.term||"").toLowerCase()]||payload.term||results[0]?.term||"—";
- document.getElementById("studentName").textContent=student.studentName||"—";
- document.getElementById("studentClass").textContent=student.className||"—";
- document.getElementById("studentArm").textContent=student.arm||"—";
- document.getElementById("studentDepartment").textContent=student.department||"—";
- document.getElementById("studentGender").textContent=student.gender||student.sex||"—";
- document.getElementById("studentAge").textContent=student.age??student.studentAge??"—";
- const attendance=student.attendance;
- document.getElementById("studentAttendance").textContent=typeof attendance==="string"?attendance:(attendance?.summary||attendance?.percentage||"—");
- document.getElementById("schoolDays").textContent=student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"—";
- document.getElementById("presentDays").textContent=student.presentDays??student.timesPresent??student.daysPresent??"—";
- document.getElementById("absentDays").textContent=student.absentDays??student.timesAbsent??student.daysAbsent??"—";
- document.getElementById("nextTerm").textContent=(payload.settings?.nextTerm)||student.nextTerm||student.nextTermBegins||payload.nextTerm||"—";
- const photo=document.querySelector(".passport");
- const photoUrl=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto;
- if(photo){if(photoUrl){photo.src=photoUrl;photo.style.display="block";}else{photo.removeAttribute("src");photo.alt="No student photo";}}
- const fmtAssessment=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:[x.name||x.skill||x.area||"",x.rating||x.score||x.level||""].filter(Boolean).join(": ")).join(", "):typeof value==="object"&&value?Object.entries(value).map(([k,v])=>k+": "+v).join(", "):String(value||"—");
- document.getElementById("affectiveAssessment").textContent=fmtAssessment(student.affective||student.affectiveAreas||student.affectiveSkills);
- document.getElementById("psychomotorAssessment").textContent=fmtAssessment(student.psychomotor||student.psychomotorSkills);
- document.getElementById("teacherRemark").textContent=student.teacherRemark||student.classTeacherRemark||"—";
- const settings=payload.settings||{};
- document.getElementById("headTeacherComment").textContent=settings.headTeacherComment||student.headTeacherComment||student.teacherHeadComment||"—";
- document.getElementById("principalComment").textContent=settings.principalComment||student.principalComment||payload.principalComment||"—";
- document.getElementById("principalName").textContent=settings.principalName||student.principalName||payload.principalName||"—";
- document.getElementById("resumptionDate").textContent=settings.resumptionDate||settings.nextTerm||student.resumptionDate||payload.resumptionDate||"—";
- let total=0;
- document.getElementById("resultsBody").innerHTML=results.map((x,i)=>{
-   const n=Number(x.total??((Number(x.ca)||0)+(Number(x.exam)||0))); total+=n;
-   return `<tr><td>${i+1}</td><td class="left">${esc(x.subject)}</td><td>${esc(x.ca)}</td><td>${esc(x.exam)}</td><td>${n}</td><td>${esc(x.grade)}</td><td>${esc(x.remark||"")}</td></tr>`;
- }).join("") || "<tr><td colspan='7'>No subject results.</td></tr>";
- document.getElementById("totalScore").textContent=total+" / "+(results.length*100);
- document.getElementById("currentAverage").textContent=Number.isFinite(Number(student.average))&&student.average!==""?Number(student.average).toFixed(1)+"%":(results.length?(total/results.length).toFixed(1)+"%":"—");
- document.getElementById("subjectCount").textContent=student.expectedSubjectCount||results.length;
+  const student=students[Number(select.value)||0];
+  if(!student)return;
+
+  const savedRows=Array.isArray(student.results)?student.results:[];
+  const registered=Array.isArray(student.registeredSubjects)?student.registeredSubjects:[];
+  const savedBySubject=new Map(savedRows.map(item=>[
+    String(item.subject||"").trim().toLowerCase(),item
+  ]));
+  const displayRows=registered.length
+    ? registered.map(name=>savedBySubject.get(String(name).trim().toLowerCase())||({
+        subject:name,ca:"",exam:"",total:"",grade:"",remark:"",_missing:true
+      }))
+    : savedRows;
+
+  const section=savedRows[0]?.section || (/^JSS/i.test(student.className||"")?"junior":/^SS/i.test(student.className||"")?"senior":"primary");
+  const primary=section==="primary";
+  const school=primary?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE";
+  document.getElementById("schoolName").textContent=school;
+  document.getElementById("footer").textContent="© "+school;
+  document.getElementById("reportTitle").textContent=
+    section==="primary"?"PROGRESS REPORT SHEET FOR NURSERY AND PRIMARY SCHOOL":
+    section==="junior"?"PROGRESS REPORT SHEET FOR JUNIOR SECONDARY SCHOOL":
+    "PROGRESS REPORT SHEET FOR SENIOR SECONDARY SCHOOL";
+  document.getElementById("session").textContent=savedRows[0]?.session||payload.session||"—";
+  document.getElementById("term").textContent=({first:"FIRST TERM",second:"SECOND TERM",third:"THIRD TERM"})[String(payload.term||"").toLowerCase()]||payload.term||savedRows[0]?.term||"—";
+  document.getElementById("studentName").textContent=student.studentName||student.name||"—";
+  document.getElementById("admissionNumber").textContent=student.admissionNumber||student.admissionNo||student.registrationNumber||"—";
+  document.getElementById("studentClass").textContent=student.className||"—";
+  document.getElementById("studentArm").textContent=student.arm||"—";
+  document.getElementById("studentDepartment").textContent=student.department||"—";
+  document.getElementById("studentGender").textContent=student.gender||student.sex||"—";
+  document.getElementById("studentDOB").textContent=student.dateOfBirth||student.dob||student.birthDate||"—";
+  document.getElementById("studentAge").textContent=student.age??student.studentAge??"—";
+  document.getElementById("studentHouse").textContent=student.house||student.houseName||"—";
+  const attendance=student.attendance;
+  document.getElementById("studentAttendance").textContent=typeof attendance==="string"?attendance:(attendance?.summary||attendance?.percentage||"—");
+  document.getElementById("schoolDays").textContent=student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"—";
+  document.getElementById("presentDays").textContent=student.presentDays??student.timesPresent??student.daysPresent??"—";
+  document.getElementById("absentDays").textContent=student.absentDays??student.timesAbsent??student.daysAbsent??"—";
+  document.getElementById("nextTerm").textContent=(payload.settings?.nextTerm)||student.nextTerm||student.nextTermBegins||payload.nextTerm||"—";
+  const photo=document.querySelector(".passport");
+  const photoUrl=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto;
+  if(photo){if(photoUrl){photo.src=photoUrl;photo.style.display="block";}else{photo.removeAttribute("src");photo.alt="No student photo";}}
+  const fmtAssessment=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:[x.name||x.skill||x.area||"",x.rating||x.score||x.level||""].filter(Boolean).join(": ")).join(", "):typeof value==="object"&&value?Object.entries(value).map(([k,v])=>k+": "+v).join(", "):String(value||"—");
+  document.getElementById("affectiveAssessment").textContent=fmtAssessment(student.affective||student.affectiveAreas||student.affectiveSkills);
+  document.getElementById("psychomotorAssessment").textContent=fmtAssessment(student.psychomotor||student.psychomotorSkills);
+  document.getElementById("teacherRemark").textContent=student.teacherRemark||student.classTeacherRemark||"—";
+  const settings=payload.settings||{};
+  document.getElementById("headTeacherComment").textContent=settings.headTeacherComment||student.headTeacherComment||student.teacherHeadComment||"—";
+  document.getElementById("principalComment").textContent=settings.principalComment||student.principalComment||payload.principalComment||"—";
+  document.getElementById("principalName").textContent=settings.principalName||student.principalName||payload.principalName||"—";
+  document.getElementById("resumptionDate").textContent=settings.resumptionDate||settings.nextTerm||student.resumptionDate||payload.resumptionDate||"—";
+
+  const completeRows=displayRows.filter(x=>
+    x.ca!==undefined&&x.ca!==null&&String(x.ca).trim()!==""&&Number.isFinite(Number(x.ca))&&Number(x.ca)>=0&&Number(x.ca)<=40&&
+    x.exam!==undefined&&x.exam!==null&&String(x.exam).trim()!==""&&Number.isFinite(Number(x.exam))&&Number(x.exam)>=0&&Number(x.exam)<=60
+  );
+  const total=completeRows.reduce((sum,x)=>sum+Number(x.total??(Number(x.ca)+Number(x.exam))),0);
+  document.getElementById("resultsBody").innerHTML=displayRows.map((x,i)=>{
+    const complete=x.ca!==undefined&&x.ca!==null&&String(x.ca).trim()!==""&&Number.isFinite(Number(x.ca))&&Number(x.ca)>=0&&Number(x.ca)<=40&&
+      x.exam!==undefined&&x.exam!==null&&String(x.exam).trim()!==""&&Number.isFinite(Number(x.exam))&&Number(x.exam)>=0&&Number(x.exam)<=60;
+    const rowTotal=complete?Number(x.total??(Number(x.ca)+Number(x.exam))):null;
+    return `<tr><td>${i+1}</td><td class="left">${esc(x.subject)}</td><td>${complete?esc(x.ca):"—"}</td><td>${complete?esc(x.exam):"—"}</td><td>${rowTotal!==null&&Number.isFinite(rowTotal)?rowTotal:"—"}</td><td>${esc(x.grade||"—")}</td><td>${esc(x.remark||(complete?"—":"Awaiting score"))}</td><td>${complete?"Complete":"Missing"}</td></tr>`;
+  }).join("") || "<tr><td colspan='8'>No registered subject list or saved results are available.</td></tr>";
+
+  const expected=student.subjectRegisterConfigured?Number(student.expectedSubjectCount||registered.length):null;
+  const completed=student.subjectRegisterConfigured?Number(student.completedSubjectCount||completeRows.length):completeRows.length;
+  document.getElementById("totalScore").textContent=completeRows.length?`${total} / ${expected!==null?expected*100:completeRows.length*100}`:"—";
+  const averageValue=student.average!==null&&student.average!==undefined&&student.average!==""&&Number.isFinite(Number(student.average))
+    ?Number(student.average)
+    :(completeRows.length?total/completeRows.length:null);
+  document.getElementById("currentAverage").textContent=averageValue===null?"—":averageValue.toFixed(1)+"%";
+  document.getElementById("subjectCount").textContent=student.subjectRegisterConfigured
+    ?`${completed} / ${expected} completed`
+    :"Register not configured";
+  document.getElementById("completionStatus").textContent=student.subjectRegisterConfigured
+    ?(student.complete?"Complete":"Incomplete")
+    :"Not configured";
 }
 if(students.length){
  empty.style.display="none"; result.style.display="block";

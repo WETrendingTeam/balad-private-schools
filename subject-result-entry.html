@@ -111,7 +111,7 @@ button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:point
 <div><strong>Class:</strong> <span id="classLabel">—</span></div>
 <div><strong>Subject:</strong> <span id="subjectLabel">—</span></div>
 <div><strong>Term:</strong> <span id="termLabel">—</span></div>
-<div><strong>Students:</strong> <span id="countLabel">0</span></div>
+<div><strong>Students:</strong> <span id="countLabel">—</span></div>
 </div>
 <div class="table-wrap" style="margin-top:15px">
 <table>
@@ -175,7 +175,7 @@ const schoolData = {
   primary: {
     title: "BALAD NURSERY AND PRIMARY SCHOOLS",
     subtitle: "Primary grading: A++ / A+ / A / B / C / D / F",
-    classes: ["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],},
+    classes: ["Playground","KG","Nursery 1","Nursery 2","Nursery 3","JG","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],},
   junior: {
     title: "BALAD COMPREHENSIVE COLLEGE",
     subtitle: "Junior Secondary grading: A / B / C / D / E / F",
@@ -314,60 +314,124 @@ function canonClassName(value) {
   return raw;
 }
 
+const seniorDepartmentOptions = ["Science","Science - Agricultural Science","Science - Food and Nutrition","Arts","Commercial"];
+let subjectRegistersByDepartment = {};
+let loadedClassStudents = [];
+function normalizeDeptClient(student){
+  const text=[student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption,student.courseCombination].map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
+  if(text.includes("agricultural")) return "science_agricultural_science";
+  if(text.includes("food and nutrition")||text.includes("food & nutrition")||text.includes("food-nutrition")) return "science_food_and_nutrition";
+  if(/\bscience\b/.test(text)) return "science";
+  if(/\barts?\b/.test(text)) return "arts";
+  if(/\bcommercial\b|\bcommerce\b/.test(text)) return "commercial";
+  return text.replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+}
+function normalizeDeptChoice(value){
+  const text=String(value||"").toLowerCase();
+  if(text.includes("agricultural")) return "science_agricultural_science";
+  if(text.includes("food")) return "science_food_and_nutrition";
+  if(text.includes("science")) return "science";
+  if(text.includes("arts")) return "arts";
+  if(text.includes("commercial")) return "commercial";
+  return text;
+}
+function subjectsForStudent(student, selectedSubject){
+  const isSenior=/^SS\s*[123]/i.test(className.value);
+  if(!isSenior) return (subjectRegistersByDepartment["__class__"]||[]).some(x=>x.toLowerCase()===selectedSubject.toLowerCase());
+  const key=normalizeDeptClient(student);
+  const own=subjectRegistersByDepartment[key];
+  // Senior College must not borrow another department's or class-wide list.
+  return Array.isArray(own) && own.some(x=>x.toLowerCase()===selectedSubject.toLowerCase());
+}
+
+const entryRequestCache = new Map();
+const entryRequestPending = new Map();
+async function cachedEntryRequest(key, action, payload) {
+  const cached = entryRequestCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  if (cached) entryRequestCache.delete(key);
+  if (entryRequestPending.has(key)) return entryRequestPending.get(key);
+  const pending = worker(action, payload).then(data => {
+    entryRequestCache.set(key, { data, expiresAt: Date.now() + 30000 });
+    return data;
+  }).finally(() => entryRequestPending.delete(key));
+  entryRequestPending.set(key, pending);
+  return pending;
+}
+
 async function loadStudents() {
   if (!school.value || !className.value) {
     body.innerHTML =
       "<tr><td colspan='6'>Choose the school and class first.</td></tr>";
-    count.textContent = "0";
+    count.textContent = "—";
     return;
   }
 
   try {
-    const data = await worker(
+    const schoolKey = school.value === "primary" ? "primary" : "college";
+    const rosterKey = `roster|${schoolKey}|${canonClassName(className.value).toLowerCase()}`;
+    const data = await cachedEntryRequest(
+      rosterKey,
       "list_students",
-      { school: "primary" === school.value ? "primary" : "college", className: className.value }
+      { school: schoolKey, className: className.value }
     );
 
-    const students =
-      (data.students || []).filter(
-        student =>
-          canonClassName(student.className || student.class).toLowerCase() ===
-          canonClassName(className.value).toLowerCase() &&
-          (!/^SS\s*[123]/i.test(className.value) || (() => {
-            const wanted=String(department.value||"").toLowerCase().replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
-            const combined=[student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption,student.courseCombination].map(v=>String(v||"").toLowerCase()).join(" ");
-            if(wanted.includes("agricultural")) return /agricultural/.test(combined);
-            if(wanted.includes("food")) return /food\s*(and|&)\s*nutrition|food-nutrition/.test(combined);
-            if(wanted.includes("science")) return /\bscience\b/.test(combined) && !/agricultural|food/.test(combined);
-            if(wanted.includes("arts")) return /\barts?\b/.test(combined);
-            if(wanted.includes("commercial")) return /commercial|commerce/.test(combined);
-            return combined.includes(wanted);
-          })())
-      );
+    const students = (data.students || []).filter(student =>
+      student.active !== false &&
+      canonClassName(student.className || student.class).toLowerCase() === canonClassName(className.value).toLowerCase()
+    );
+
+    // Load previously saved scores before rendering the entry grid. This prevents
+    // a teacher from unknowingly replacing existing marks with blank fields.
+    const selectedSubject = getSelectedSubject();
+    const savedKey = `scores|${schoolKey}|${canonClassName(className.value).toLowerCase()}|${selectedSubject.toLowerCase()}|${term.value}|${session.value}`;
+    const savedData = await cachedEntryRequest(savedKey, "get_subject_result_entries", {
+      school: schoolKey,
+      className: className.value,
+      subject: selectedSubject,
+      term: term.value,
+      session: session.value
+    });
+    const savedResultMap = new Map();
+    (savedData.results || []).forEach(record => {
+      [record.studentId, record.studentDocId].filter(Boolean).forEach(key => {
+        savedResultMap.set(String(key), record);
+      });
+    });
+
+    loadedClassStudents = students;
 
     if (!students.length) {
       body.innerHTML =
         "<tr><td colspan='6'>No students are currently assigned to this class.</td></tr>";
-      count.textContent = "0";
+      count.textContent = "No students";
       return;
     }
 
-    body.innerHTML = students.map(
-      (student, index) => `
-        <tr data-student-id="${escapeHtml(student.studentId || student.id || "")}">
+    body.innerHTML = students.map((student, index) => {
+      const eligible = subjectsForStudent(student, getSelectedSubject());
+      const keys = [student.studentId, student.id, student.uid].filter(Boolean).map(String);
+      const saved = keys.map(key => savedResultMap.get(key)).find(Boolean);
+      const role = String((getSession() || {}).role || sessionStorage.getItem("baladStaffRole") || "").toLowerCase();
+      const locked = saved?.status === "finalized" && role !== "control";
+      return `
+        <tr data-student-id="${escapeHtml(student.studentId || student.id || "")}"
+            data-department="${escapeHtml(normalizeDeptClient(student))}"
+            data-eligible="${eligible ? "true" : "false"}"
+            data-finalized="${saved?.status === "finalized" ? "true" : "false"}">
           <td>${index + 1}</td>
-          <td class="name">${escapeHtml(student.studentName || "—")}</td>
+          <td class="name">${escapeHtml(student.studentName || "—")}${/^SS\s*[123]/i.test(className.value)?`<small style="display:block;color:#64748b">${escapeHtml([student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption].filter(Boolean).join(" · ")||"Department not recorded")}</small>`:""}</td>
           <td>
-            <input class="score ca" type="number" min="0" max="40" placeholder="0">
+            <input class="score ca" type="number" min="0" max="40" placeholder="${eligible?"CA":"Not registered"}" value="${eligible && saved?.ca !== undefined && saved?.ca !== null ? escapeHtml(saved.ca) : ""}" ${!eligible || locked ? "disabled" : ""}>
           </td>
           <td>
-            <input class="score exam" type="number" min="0" max="60" placeholder="0">
+            <input class="score exam" type="number" min="0" max="60" placeholder="${eligible?"Exam":"Not registered"}" value="${eligible && saved?.exam !== undefined && saved?.exam !== null ? escapeHtml(saved.exam) : ""}" ${!eligible || locked ? "disabled" : ""}>
           </td>
-          <td class="total">0</td>
-          <td class="grade">${grade(0, school.value)}</td>
+          <td class="total">${eligible && saved?.total !== undefined && saved?.total !== null && saved?.total !== "" ? escapeHtml(saved.total) : "—"}</td>
+          <td class="grade">${eligible && saved?.grade ? escapeHtml(saved.grade) : (eligible ? "—" : "Not registered")}</td>
         </tr>
-      `
-    ).join("");
+      `;
+    }).join("");
 
     count.textContent = String(students.length);
 
@@ -383,7 +447,7 @@ async function loadStudents() {
   } catch (error) {
     body.innerHTML =
       "<tr><td colspan='6'>Unable to load students.</td></tr>";
-    count.textContent = "0";
+    count.textContent = "Unavailable";
     setStatus(error.message, true);
   }
 }
@@ -392,13 +456,20 @@ function recalculate(row) {
   const caInput = row.querySelector(".ca");
   const examInput = row.querySelector(".exam");
 
-  const ca = Number(caInput.value || 0);
-  const exam = Number(examInput.value || 0);
-
   const totalCell = row.querySelector(".total");
   const gradeCell = row.querySelector(".grade");
 
+  if (!caInput.value.trim() || !examInput.value.trim()) {
+    totalCell.textContent = "—";
+    gradeCell.textContent = "—";
+    return;
+  }
+
+  const ca = Number(caInput.value);
+  const exam = Number(examInput.value);
+
   if (
+    !Number.isFinite(ca) || !Number.isFinite(exam) ||
     ca < 0 || ca > 40 ||
     exam < 0 || exam > 60
   ) {
@@ -413,40 +484,57 @@ function recalculate(row) {
     grade(total, school.value);
 }
 
-function populateSchoolOptions() {
-  className.innerHTML =
-    '<option value="">Choose class</option>';
-
-  subject.innerHTML =
-    '<option value="">Choose subject</option>';
+async function populateSchoolOptions() {
+  className.innerHTML = '<option value="">Loading assigned classes...</option>';
+  subject.innerHTML = '<option value="">Choose subject</option>';
 
   if (!school.value) {
+    className.innerHTML = '<option value="">Choose class</option>';
     schoolDescription.style.display = "none";
-    body.innerHTML =
-      "<tr><td colspan='6'>Choose the school, class, subject and term to begin.</td></tr>";
+    body.innerHTML = "<tr><td colspan='6'>Choose the school, class, subject and term to begin.</td></tr>";
+    count.textContent = "—";
     return;
   }
 
   const data = schoolData[school.value];
-
   schoolDescription.style.display = "block";
   schoolHeading.textContent = data.title;
   schoolSubheading.textContent = data.subtitle;
+  department.value = "";
+  departmentWrap.style.display = "none";
 
-  data.classes.forEach(item => {
-    const option =
-      document.createElement("option");
-    option.value = item;
-    option.textContent = item;
-    className.appendChild(option);
-  });
+  try {
+    const schoolKey = school.value === "primary" ? "primary" : "college";
+    const response = await worker("list_classes", { school: schoolKey });
+    const allClasses = Array.isArray(response.classes) ? response.classes : [];
+    const classes = allClasses.filter(item => {
+      const name = String(item.name || item.className || "");
+      const section = String(item.section || "").toLowerCase();
+      if (school.value === "primary") return section === "primary" || (!section && !/^(JSS|SS)/i.test(name));
+      if (school.value === "junior") return section === "junior" || (!section && /^JSS/i.test(name)) || (["college","secondary"].includes(section) && /^JSS/i.test(name));
+      return section === "senior" || (!section && /^SS/i.test(name)) || (["college","secondary"].includes(section) && /^SS/i.test(name));
+    });
 
-  department.value="";
-  departmentWrap.style.display="none";
-  applyTeacherAssignments();
-  updateCustomSubject();
+    className.innerHTML = '<option value="">Choose class</option>';
+    classes.forEach(item => {
+      const name = String(item.name || item.className || "").trim();
+      if (!name) return;
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      className.appendChild(option);
+    });
 
-  render();
+    if (!classes.length) {
+      setStatus("No assigned classes were returned for this school section.", true);
+    }
+    applyTeacherAssignments();
+    updateCustomSubject();
+    render();
+  } catch (error) {
+    className.innerHTML = '<option value="">Class list unavailable</option>';
+    setStatus("Unable to load assigned classes: " + error.message, true);
+  }
 }
 
 function applyTeacherAssignments() {
@@ -473,7 +561,7 @@ function applyTeacherAssignments() {
   const assignedSubjects =
     Array.isArray(session?.assignedSubjects)
       ? session.assignedSubjects.map(
-          x => canonClassName(x).toLowerCase()
+          x => String(x).trim().toLowerCase()
         )
       : [];
 
@@ -490,12 +578,12 @@ function applyTeacherAssignments() {
   [...subject.options].forEach(option => {
     if (!option.value) return;
 
+    // Class Teachers may work across the full register for their assigned class.
+    // Subject Teachers are restricted to their assigned subjects.
     option.hidden =
+      ["teacher","subject_teacher","subject teacher"].includes(role) &&
       option.value !== "Other" &&
-      assignedSubjects.length > 0 &&
-      !assignedSubjects.includes(
-        option.value.trim().toLowerCase()
-      );
+      (assignedSubjects.length === 0 || !assignedSubjects.includes(option.value.trim().toLowerCase()));
   });
 
   const visibleClass =
@@ -522,35 +610,46 @@ function applyTeacherAssignments() {
 }
 
 async function loadSubjectRegister() {
-  const cls=className.value;
-  const isSenior=/^SS\s*[123]/i.test(cls);
-  departmentWrap.style.display=isSenior?"block":"none";
+  const cls=className.value, isSenior=/^SS\s*[123]/i.test(cls);
+  departmentWrap.style.display="none"; // Department is not a result-entry filter.
+  subjectRegistersByDepartment={};
   subject.innerHTML='<option value="">Loading registered subjects...</option>';
-  if(!school.value||!cls||!term.value||!session.value||(isSenior&&!department.value)){
-    subject.innerHTML='<option value="">Choose class, department and term first</option>';
-    return;
-  }
+  if(!school.value||!cls||!term.value||!session.value){subject.innerHTML='<option value="">Choose class and term first</option>';return;}
   try{
-    const data=await worker("get_class_subject_register",{
-      school:school.value==="primary"?"primary":"college",
-      className:cls,department:isSenior?department.value:"",term:term.value,session:session.value
-    });
-    const subjects=Array.isArray(data.register?.subjects)?data.register.subjects.filter(x=>String(x).trim()&&String(x).trim().toLowerCase()!=="other"):[];
-    const staff=getSession()||{};
-    const role=String(staff.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase();
-    const assigned=(staff.assignedSubjects||[]).map(x=>String(x).trim().toLowerCase());
-    const allowed=["teacher","subject_teacher"].includes(role)&&assigned.length?subjects.filter(x=>assigned.includes(String(x).trim().toLowerCase())):subjects;
+    const schoolKey=school.value==="primary"?"primary":"college";
+    let classData={register:null};
+    if(isSenior){
+      // The roster is already needed for the entry grid. Reuse it to request only
+      // department registers that actually exist in this class, avoiding empty reads.
+      const rosterKey=`roster|${schoolKey}|${canonClassName(cls).toLowerCase()}`;
+      const rosterData=await cachedEntryRequest(rosterKey,"list_students",{school:schoolKey,className:cls});
+      const roster=(rosterData.students||[]).filter(st=>st.active!==false&&canonClassName(st.className||st.class).toLowerCase()===canonClassName(cls).toLowerCase());
+      const departmentLabels=new Map([
+        ["science","Science"],["science_agricultural_science","Science - Agricultural Science"],
+        ["science_food_and_nutrition","Science - Food and Nutrition"],["arts","Arts"],["commercial","Commercial"]
+      ]);
+      const usedDepartments=[...new Set(roster.map(normalizeDeptClient).filter(Boolean))];
+      await Promise.all(usedDepartments.map(async key=>{
+        const label=departmentLabels.get(key)||key.replace(/_/g," ");
+        const data=await worker("get_class_subject_register",{school:schoolKey,className:cls,department:label,term:term.value,session:session.value});
+        subjectRegistersByDepartment[key]=Array.isArray(data.register?.subjects)?data.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
+      }));
+      subjectRegistersByDepartment["__class__"]=[];
+    }else{
+      classData=await worker("get_class_subject_register",{school:schoolKey,className:cls,department:"",term:term.value,session:session.value});
+      subjectRegistersByDepartment["__class__"]=Array.isArray(classData.register?.subjects)?classData.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
+    }
+    const union=new Map();
+    Object.values(subjectRegistersByDepartment).flat().forEach(name=>{const key=String(name).trim().toLowerCase();if(key&&key!=="other"&&!union.has(key))union.set(key,String(name).trim());});
+    const subjects=[...union.values()];
+    const staff=getSession()||{},role=String(staff.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase(),assigned=(staff.assignedSubjects||[]).map(x=>String(x).trim().toLowerCase());
+    const allowed=["teacher","subject_teacher"].includes(role)&&assigned.length?subjects.filter(x=>assigned.includes(x.toLowerCase())):subjects;
     subject.innerHTML='<option value="">Choose subject</option>';
     allowed.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
-    if(!data.register) setStatus("No subject register is saved for this class, department, term and session. Ask the Class Teacher or Control to save it first.",true);
-    else if(!allowed.length) setStatus("No registered subject matches this teacher's subject assignment.",true);
-    else setStatus("Registered subjects loaded.");
-    applyTeacherAssignments();
-    updateCustomSubject();
-  }catch(error){
-    subject.innerHTML='<option value="">Subject register unavailable</option>';
-    setStatus(error.message,true);
-  }
+    if(!subjects.length)setStatus(isSenior?"No registered subject list was found for the departments currently assigned to students in this class. Check each student's department and ask Control to save the matching register.":"No subject register is saved for this class and term. Ask the Class Teacher or Control to save the register.",true);
+    else setStatus(isSenior?"Department subject registers loaded. All students will remain visible; only eligible students can receive scores.":"Class subject register loaded.");
+    applyTeacherAssignments();updateCustomSubject();
+  }catch(error){subject.innerHTML='<option value="">Subject register unavailable</option>';setStatus(error.message,true);}
 }
 
 function render() {
@@ -578,7 +677,7 @@ function render() {
   ) {
     body.innerHTML =
       "<tr><td colspan='6'>Choose the school, class, subject and term to begin.</td></tr>";
-    count.textContent = "0";
+    count.textContent = "—";
     return;
   }
 
@@ -648,7 +747,15 @@ saveButton.addEventListener(
       return;
     }
 
-    for (const row of rows) {
+    const eligibleRows = rows.filter(row =>
+      row.dataset.eligible !== "false" &&
+      !(row.dataset.finalized === "true" && String((getSession() || {}).role || "").toLowerCase() !== "control")
+    );
+    if (!eligibleRows.length) {
+      setStatus("There are no editable student results for this subject. The saved results may already be finalized.",true);
+      return;
+    }
+    for (const row of eligibleRows) {
       const caInput=row.querySelector(".ca");
       const examInput=row.querySelector(".exam");
       if (!caInput.value.trim() || !examInput.value.trim()) {
@@ -671,19 +778,12 @@ saveButton.addEventListener(
     }
 
     const results =
-      rows.map(row => ({
+      eligibleRows.map(row => ({
         studentId:
           row.dataset.studentId,
 
-        ca:
-          Number(
-            row.querySelector(".ca").value || 0
-          ),
-
-        exam:
-          Number(
-            row.querySelector(".exam").value || 0
-          )
+        ca: Number(row.querySelector(".ca").value),
+        exam: Number(row.querySelector(".exam").value)
       }));
 
     saveButton.disabled = true;
@@ -707,7 +807,7 @@ saveButton.addEventListener(
               className.value,
 
             department:
-              /^SS\s*[123]/i.test(className.value) ? department.value : "",
+              "",
 
             subject:
               getSelectedSubject(),
@@ -724,6 +824,9 @@ saveButton.addEventListener(
             results
           }
         );
+
+      const savedKey = `scores|${school.value === "primary" ? "primary" : "college"}|${canonClassName(className.value).toLowerCase()}|${getSelectedSubject().toLowerCase()}|${term.value}|${session.value}`;
+      entryRequestCache.delete(savedKey);
 
       const saved =
         Number(data.savedCount || 0);

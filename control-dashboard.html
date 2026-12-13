@@ -2065,8 +2065,11 @@ Refresh
 <table>
 <thead>
 <tr>
-<th>Subject</th>
-<th>ID</th>
+<th>Class</th>
+<th>Department</th>
+<th>Term</th>
+<th>Session</th>
+<th>Registered Subject</th>
 <th>Status</th>
 </tr>
 </thead>
@@ -3684,6 +3687,7 @@ window.applyPrimary2026Setup=async function(){
  ];
 
  const setup=[
+  ["PRI001","Mrs Suleiman","Playground"],
   ["PRI002","Mrs AbdulSalam","KG"],
   ["PRI003","Mrs Abe","Nursery 1"],
   ["PRI004","Mrs Olaniyan","Nursery 2"],
@@ -5834,39 +5838,21 @@ function classNameKey(value){
 function standardClassRows(){
  const isCollege=selectedSchool==="secondary";
  const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...BALAD_PRIMARY_CLASSES];
- return names.map(name=>({
-   name,
-   school:isCollege?"college":"primary",
-   section:isCollege?"College":"Nursery & Primary",
-   useArms:false,
-   useDepartments:isCollege&&/^SS\\s*[123]$/i.test(name),
-   departments:isCollege&&/^SS\\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],
-   capacity:isCollege?null:35,
-   active:true,
-   __standard:true
- }));
+ return names.map(name=>({name,school:isCollege?"college":"primary",section:isCollege?"College":"Nursery & Primary",capacity:35,useArms:false,useDepartments:isCollege&&/^SS\s*[123]$/i.test(name),departments:isCollege&&/^SS\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true}));
 }
 
 function mergeClassCatalogue(records){
- const allowed=standardClassRows();
- const merged=new Map(allowed.map(row=>[classNameKey(row.name),row]));
- const allowedKeys=new Set(allowed.map(row=>classNameKey(row.name)));
+ const merged=new Map();
+ for(const row of standardClassRows())merged.set(classNameKey(row.name),row);
  for(const raw of (Array.isArray(records)?records:[])){
    const name=String(raw?.name||raw?.className||raw?.class||"").trim();
    if(!name)continue;
+   const inferred=classSchoolKey(raw.school)||(/^\s*(JSS|SS)\s*[123]/i.test(name)?"college":"primary");
+   if(inferred!==(selectedSchool==="secondary"?"college":"primary"))continue;
    const key=classNameKey(name);
-   if(!allowedKeys.has(key))continue;
-   const base=merged.get(key);
-   merged.set(key,{
-     ...base,
-     active:raw.active===false?false:true,
-     capacity:base.capacity,
-     useArms:false,
-     useDepartments:base.useDepartments,
-     departments:[...base.departments]
-   });
+   merged.set(key,{...merged.get(key),...raw,name,school:inferred});
  }
- return allowed.map(row=>merged.get(classNameKey(row.name)));
+ return [...merged.values()];
 }
 
 async function loadClasses(){
@@ -5928,7 +5914,9 @@ ${esc(
 </td>
 
 <td>
-${c.capacity==null?"—":esc(String(c.capacity))}
+${esc(
+ String(c.capacity||35)
+)}
 </td>
 
 <td>
@@ -6086,70 +6074,46 @@ async function saveBulkClassSubjects(){
 window.saveBulkClassSubjects = saveBulkClassSubjects;
 
 async function loadSubjects(){
-
  if(!selectedSchool)return;
-
-
+ const table=document.getElementById("subjectTable");
+ if(table)table.innerHTML=emptyRow(6,"Loading saved class subject registers...");
  try{
-
-   const d=
-   await worker(
-     "list_subjects",
-     {school:selectedSchool}
-   );
-
-
-   subjectData=
-   d.subjects||[];
-
-
-   document
-   .getElementById("subjectTable")
-   .innerHTML=
-   subjectData.map(
-     s=>`
-
+   const [registerData,catalogData]=await Promise.all([
+     worker("list_class_subject_registers",{school:selectedSchool}),
+     worker("list_subjects",{school:selectedSchool}).catch(()=>({subjects:[]}))
+   ]);
+   const registers=Array.isArray(registerData.registers)?registerData.registers:[];
+   const catalog=Array.isArray(catalogData.subjects)?catalogData.subjects:[];
+   const registerRows=registers.flatMap(reg=>(Array.isArray(reg.subjects)?reg.subjects:[]).map(name=>({
+     name:String(name||"").trim(),className:reg.className||"",department:reg.department||"",
+     term:reg.term||"",session:reg.session||"",id:reg.id||"",source:"Registered"
+   }))).filter(item=>item.name);
+   const catalogRows=catalog.map(item=>({
+     name:String(item.name||"").trim(),className:"General catalogue",department:"—",
+     term:"—",session:"—",id:item.id||"",source:item.active===false?"Inactive":"Catalogue"
+   })).filter(item=>item.name);
+   const combined=new Map();
+   for(const item of [...catalogRows,...registerRows]){
+     const key=[item.className,item.department,item.term,item.session,item.name].join("|").toLowerCase();
+     combined.set(key,item);
+   }
+   subjectData=[...combined.values()];
+   if(table){
+     const rows=subjectData.map(item=>`
 <tr>
-
-<td>
-<strong>
-${esc(s.name||"")}
-</strong>
-</td>
-
-<td>
-${esc(s.id||"")}
-</td>
-
-<td>
-
-<span
-class="badge ${s.active!==false?"green":"red"}">
-
-${s.active!==false
-?"Active"
-:"Inactive"}
-
-</span>
-
-</td>
-
-</tr>
-
-`
-   ).join("")
-   ||
-   emptyRow(
-     3,
-     "No subjects found."
-   );
-
+<td>${esc(item.className)}</td>
+<td>${esc(item.department)}</td>
+<td>${esc(item.term)}</td>
+<td>${esc(item.session)}</td>
+<td><strong>${esc(item.name)}</strong></td>
+<td><span class="badge ${item.source==="Inactive"?"red":"green"}">${esc(item.source)}</span></td>
+</tr>`);
+     table.innerHTML=rows.join("")||emptyRow(6,"No subjects found in the general catalogue or saved class registers. Save the approved lists in Bulk Class Subject Setup.");
+   }
  }catch(e){
-
-   toast(e.message);
-
+   if(table)table.innerHTML=emptyRow(6,"Could not load class subject registers: "+(e.message||"Unknown error"));
+   toast(e.message||"Could not load class subject registers.");
  }
-
 }
 
 

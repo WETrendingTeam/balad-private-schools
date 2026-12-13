@@ -5838,7 +5838,10 @@ function classNameKey(value){
 function standardClassRows(){
  const isCollege=selectedSchool==="secondary";
  const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...BALAD_PRIMARY_CLASSES];
- return names.map(name=>({name,school:isCollege?"college":"primary",section:isCollege?"College":"Nursery & Primary",capacity:35,useArms:false,useDepartments:isCollege&&/^SS\s*[123]$/i.test(name),departments:isCollege&&/^SS\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true}));
+ return names.map(name=>{
+   const senior=isCollege&&/^SS\s*[123]$/i.test(name);
+   return {name,school:isCollege?"college":"primary",section:isCollege?(senior?"senior":"junior"):"Nursery & Primary",capacity:35,useArms:false,useDepartments:senior,departments:senior?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true};
+ });
 }
 
 function mergeClassCatalogue(records){
@@ -5850,7 +5853,15 @@ function mergeClassCatalogue(records){
    const inferred=classSchoolKey(raw.school)||(/^\s*(JSS|SS)\s*[123]/i.test(name)?"college":"primary");
    if(inferred!==(selectedSchool==="secondary"?"college":"primary"))continue;
    const key=classNameKey(name);
-   merged.set(key,{...merged.get(key),...raw,name,school:inferred});
+   const base=merged.get(key)||{};
+   const isCollege=inferred==="college";
+   const senior=isCollege&&/^SS\s*[123]$/i.test(name);
+   // Approved College structure is authoritative; old saved metadata must not
+   // turn departments into arms or change the class's section/capacity display.
+   const normalized=isCollege
+     ? {...base,...raw,name,school:inferred,section:senior?"senior":"junior",capacity:35,useArms:false,useDepartments:senior,departments:senior?[...BALAD_SENIOR_DEPARTMENTS]:[]}
+     : {...base,...raw,name,school:inferred};
+   merged.set(key,normalized);
  }
  return [...merged.values()];
 }
@@ -5871,6 +5882,7 @@ async function loadClasses(){
  populateBulkSubjectClasses();
  try{renderClasses();}catch(renderError){console.warn("Class table render issue:",renderError);}
 }
+window.loadClasses = loadClasses;
 
 
 function renderClasses(){
@@ -5915,7 +5927,7 @@ ${esc(
 
 <td>
 ${esc(
- String(c.capacity||35)
+ String(classSchoolKey(c.school)==="college"?35:(c.capacity||35))
 )}
 </td>
 
@@ -6031,6 +6043,7 @@ function populateBulkSubjectClasses(){
  const names=[...new Set(source.map(c=>String(c?.name||c?.className||c?.class||"").trim()).filter(Boolean))];
  select.innerHTML='<option value="">Select class</option>'+names.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join("");
  if(current && names.includes(current)) select.value=current;
+ updateBulkSubjectDepartmentControl();
 }
 
 function parseBulkSubjectNames(){
@@ -6063,49 +6076,116 @@ async function saveBulkClassSubjects(){
  const subjects=previewBulkSubjects();
  if(!className){toast("Select a class first.");return;}
  if(!session){toast("Enter the academic session.");return;}
- if(/^SS/i.test(className)&&!department){toast("Enter the Senior College department for this subject combination.");return;}
+ if(/^SS\s*[123]$/i.test(className)&&!department){toast("Select Science, Arts or Commercial for this senior class.");return;}
+ if(!/^SS\s*[123]$/i.test(className)&&department){toast("Departments are only used for SS1, SS2 and SS3.");return;}
  if(!subjects.length){toast("Paste at least one subject.");return;}
  if(!confirm(`Save ${subjects.length} subjects for ${className}${department?" — "+department:""}, ${term}, ${session}? The previous register will be kept in history.`))return;
  try{
    const result=await worker("save_class_subject_register",{school:selectedSchool,className,department,term,session,subjects});
    toast(result.message||"Class subject list saved.");
+   await loadSubjects();
  }catch(e){toast(e.message||"Could not save the subject list.");}
 }
 window.saveBulkClassSubjects = saveBulkClassSubjects;
 
+function updateBulkSubjectDepartmentControl(){
+ const cls=document.getElementById("bulkSubjectClass")?.value||"";
+ const field=document.getElementById("bulkSubjectDepartment")?.closest("div");
+ const select=document.getElementById("bulkSubjectDepartment");
+ const senior=/^SS\s*[123]$/i.test(cls);
+ if(field)field.style.display=senior?"block":"none";
+ if(select){select.disabled=!senior;if(!senior)select.value="";}
+}
+const bulkClassSelect=document.getElementById("bulkSubjectClass");
+if(bulkClassSelect&&!bulkClassSelect.dataset.departmentBound){
+ bulkClassSelect.addEventListener("change",updateBulkSubjectDepartmentControl);
+ bulkClassSelect.dataset.departmentBound="1";
+}
+
+function controlClassKey(value){
+ return String(value||"").trim().toLowerCase().replace(/\s+/g," ").replace(/^(ss|jss)\s*([123])$/,(_,p,n)=>p+" "+n);
+}
+function controlDepartmentKey(value){
+ let raw=String(value||"").trim().toLowerCase().replace(/[–—]/g,"-").replace(/\s+/g," ");
+ raw=raw.replace(/^ss\s*[123]\s*[-:]\s*/,"");
+ if(raw.startsWith("science"))return "Science";
+ if(raw.startsWith("arts")||raw.startsWith("art"))return "Arts";
+ if(raw.startsWith("commercial")||raw.startsWith("commerce"))return "Commercial";
+ return raw?raw.replace(/\b\w/g,c=>c.toUpperCase()):"All students";
+}
+function controlSubjectKey(value){return String(value||"").trim().toLowerCase().replace(/\s+/g," ");}
+function controlEffectiveSubjectCount(subjects){
+ const keys=[...new Set((subjects||[]).map(controlSubjectKey).filter(Boolean))];
+ const electiveKeys=keys.filter(x=>x.includes("agricultural science")||x.includes("food and nutrition")||x.includes("food & nutrition")||x.includes("technical drawing")||x==="td");
+ return keys.length-Math.max(0,electiveKeys.length-1);
+}
+
 async function loadSubjects(){
  if(!selectedSchool)return;
+ const table=document.getElementById("subjectTable");
+ if(table)table.innerHTML='<tr><td colspan="6">Loading saved class subject registers…</td></tr>';
  try{
-   const [registerData,catalogData]=await Promise.all([
-     worker("list_class_subject_registers",{school:selectedSchool}),
-     worker("list_subjects",{school:selectedSchool})
-   ]);
+   const registerData=await worker("list_class_subject_registers",{school:selectedSchool});
    const registers=Array.isArray(registerData.registers)?registerData.registers:[];
-   const catalog=Array.isArray(catalogData.subjects)?catalogData.subjects:[];
-   subjectData=catalog;
    const schoolClasses=selectedSchool==="primary"?PRIMARY_CLASSES:COLLEGE_CLASSES;
-   const normClass=value=>String(value||"").trim().toLowerCase().replace(/\s+/g," ").replace(/^(ss|jss) ?([123])$/,(_,p,n)=>p+" "+n);
-   const rows=registers.map(r=>{
-     const subjects=Array.isArray(r.subjects)?r.subjects:[];
-     return `<tr>
-       <td><strong>${esc(r.className||"")}</strong></td>
-       <td>${esc(r.department||"All students")}</td>
-       <td>${esc([r.term,r.session].filter(Boolean).join(" · "))}</td>
-       <td style="min-width:260px;white-space:normal">${subjects.map(esc).join(", ")}</td>
-       <td><strong>${Number(r.subjectCount||subjects.length)}</strong></td>
-       <td>${esc(r.updatedAt?new Date(r.updatedAt).toLocaleDateString():"—")}</td>
-     </tr>`;
-   });
-   schoolClasses.forEach(cls=>{
-     const matching=registers.filter(r=>normClass(r.className)===normClass(cls));
-     if(!matching.length){
-       const depts=/^SS\s*[123]/i.test(cls)?["Science","Arts","Commercial"]:["All students"];
-       depts.forEach(dept=>rows.push(`<tr><td><strong>${esc(cls)}</strong></td><td>${esc(dept)}</td><td>—</td><td><span class="badge red">Not registered</span></td><td>0</td><td>—</td></tr>`));
+   const grouped=new Map();
+   for(const reg of registers){
+     const className=String(reg.className||"").trim();
+     if(!className)continue;
+     const senior=/^SS\s*[123]$/i.test(className);
+     const department=senior?controlDepartmentKey(reg.department):"All students";
+     const term=String(reg.term||"").trim();
+     const session=String(reg.session||"").trim();
+     const key=[controlClassKey(className),department.toLowerCase(),term.toLowerCase(),session.toLowerCase()].join("|");
+     if(!grouped.has(key))grouped.set(key,{className,department,term,session,subjects:[],updatedAt:"",legacyDepartmentLabels:[]});
+     const group=grouped.get(key);
+     if(reg.department && department!==reg.department)group.legacyDepartmentLabels.push(String(reg.department));
+     for(const subject of (Array.isArray(reg.subjects)?reg.subjects:[])){
+       const name=String(subject||"").trim();
+       if(name&&name.toLowerCase()!=="other"&&!group.subjects.some(x=>controlSubjectKey(x)===controlSubjectKey(name)))group.subjects.push(name);
      }
-   });
-   if(!rows.length) rows.push(`<tr><td colspan="6">No approved classes are available.</td></tr>`);
-   document.getElementById("subjectTable").innerHTML=rows.join("");
- }catch(e){toast(e.message||"Could not load class subject registers.");}
+     if(String(reg.updatedAt||"")>group.updatedAt)group.updatedAt=String(reg.updatedAt||"");
+   }
+   const groups=[...grouped.values()];
+   const order=new Map(schoolClasses.map((name,index)=>[controlClassKey(name),index]));
+   groups.sort((a,b)=>(order.get(controlClassKey(a.className))??999)-(order.get(controlClassKey(b.className))??999)||a.department.localeCompare(b.department)||a.term.localeCompare(b.term)||a.session.localeCompare(b.session));
+   const rows=[];
+   const renderGroup=(g)=>{
+     const senior=/^SS\s*[123]$/i.test(g.className);
+     const effectiveCount=controlEffectiveSubjectCount(g.subjects);
+     const subjectText=g.subjects.map(esc).join(", ");
+     const electiveCount=g.subjects.filter(x=>/agricultural science|food\s*(and|&)\s*nutrition|technical drawing/i.test(x)).length;
+     const note=electiveCount>1?`<div style="font-size:11px;color:#64748b;margin-top:4px">Elective choices count as one subject slot.</div>`:"";
+     rows.push(`<tr><td><strong>${esc(g.className)}</strong></td><td>${esc(g.department||"All students")}</td><td>${esc([g.term,g.session].filter(Boolean).join(" · ")||"Legacy register")}</td><td style="min-width:260px;white-space:normal">${subjectText||'<span class="badge red">No subjects saved</span>'}${note}</td><td><strong>${effectiveCount}</strong></td><td>${esc(g.updatedAt?new Date(g.updatedAt).toLocaleDateString():"—")}</td></tr>`);
+   };
+   groups.forEach(renderGroup);
+   for(const cls of schoolClasses){
+     const classGroups=groups.filter(g=>controlClassKey(g.className)===controlClassKey(cls));
+     if(/^SS\s*[123]$/i.test(cls)){
+       const hasClassWide=classGroups.some(g=>g.department==="All students");
+       if(!hasClassWide){
+         for(const dept of ["Science","Arts","Commercial"]){
+           if(!classGroups.some(g=>g.department===dept))rows.push(`<tr><td><strong>${esc(cls)}</strong></td><td>${dept}</td><td>—</td><td><span class="badge red">Not registered</span></td><td>0</td><td>—</td></tr>`);
+         }
+       }
+     }else if(!classGroups.length){
+       rows.push(`<tr><td><strong>${esc(cls)}</strong></td><td>All students</td><td>—</td><td><span class="badge red">Not registered</span></td><td>0</td><td>—</td></tr>`);
+     }
+   }
+   if(!rows.length)rows.push('<tr><td colspan="6">No approved classes are available.</td></tr>');
+   if(table)table.innerHTML=rows.join("");
+ }catch(e){
+   if(table)table.innerHTML=`<tr><td colspan="6">Could not load saved class registers: ${esc(e.message||"Unknown error")}</td></tr>`;
+   toast(e.message||"Could not load class subject registers.");
+ }
+}
+window.loadSubjects = loadSubjects;
+
+// Keep the subject preview current while Control pastes or edits a class list.
+const bulkSubjectPasteInput=document.getElementById("bulkSubjectPaste");
+if(bulkSubjectPasteInput&&!bulkSubjectPasteInput.dataset.previewBound){
+ bulkSubjectPasteInput.addEventListener("input",previewBulkSubjects);
+ bulkSubjectPasteInput.dataset.previewBound="1";
 }
 
 /*

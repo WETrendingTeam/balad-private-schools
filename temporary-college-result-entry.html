@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Temporary College Result Access | BALAD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f6;font-family:Arial,Helvetica,sans-serif;color:#17221e}
+header{background:#075c43;color:#fff;padding:18px 22px}
+header h1{margin:0;font-size:22px}
+header p{margin:5px 0 0;font-size:13px;opacity:.9}
+.container{max-width:1100px;margin:25px auto;padding:0 16px}
+.card{background:#fff;border:1px solid #d8dfdc;border-radius:12px;padding:20px;margin-bottom:18px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+label{display:block;font-size:12px;font-weight:700;margin-bottom:6px}
+select,input{width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font-size:14px;background:#fff}
+h2{margin:0 0 15px;color:#075c43;font-size:18px}
+.info{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
+.info strong{color:#075c43}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:700px}
+th,td{border:1px solid #d0d8d4;padding:9px;text-align:center;font-size:13px}
+th{background:#eef4f1;color:#075c43}
+td.name{text-align:left;font-weight:600}
+.score{width:90px;text-align:center}
+.total{font-weight:800}
+.grade{font-weight:800}
+button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer}
+.save{background:#075c43;color:white}
+.save:disabled{opacity:.6;cursor:not-allowed}
+.status{margin-top:12px;padding:11px;border-radius:7px;display:none;font-size:13px}
+.status.ok{display:block;background:#e8f6ee;color:#17663b}
+.status.error{display:block;background:#fdecec;color:#a61d1d}
+.note{font-size:12px;color:#65736e;line-height:1.5}
+.school-heading{margin:0 0 4px;color:#075c43;font-size:15px;font-weight:800}
+.school-subheading{margin:0;color:#65736e;font-size:12px}
+@media(max-width:650px){.controls{grid-template-columns:1fr}.container{margin-top:15px}}
+</style>
+</head>
+<body>
+<header>
+<h1>Temporary College Result Access</h1>
+<p>BALAD — Subject Teacher Workspace</p>
+</header>
+<main class="container">
+<div class="card" style="border:2px solid #d69e2e;background:#fffaf0"><strong>Temporary College Result Entry — Current Term</strong><p>This separate page allows authorised College teaching staff to select any College class and its saved subjects for result entry. Students remain limited to the selected class. Normal Result Entry and class-management permissions are unchanged.</p></div>
+<section class="card">
+<h2>School, Class &amp; Subject</h2>
+<div class="controls">
+<div>
+<label for="school">School / Section</label>
+<select id="school">
+<option value="">Choose school / section</option>
+<option value="junior">BALAD COMPREHENSIVE COLLEGE — JUNIOR SECONDARY</option>
+<option value="senior">BALAD COMPREHENSIVE COLLEGE — SENIOR SECONDARY</option>
+</select>
+</div>
+<div>
+<label for="className">Class</label>
+<select id="className">
+<option value="">Choose class</option>
+</select>
+</div>
+<div id="departmentWrap" style="display:none">
+<label for="department">Department</label>
+<select id="department"><option value="">Choose department</option><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
+</div>
+<div>
+<label for="subject">Registered Subject</label>
+<select id="subject">
+<option value="">Choose subject</option>
+</select>
+<div id="customSubjectWrap" style="display:none;margin-top:8px">
+<label>Subject Name
+<input id="customSubject" type="text" maxlength="120" placeholder="Enter the missing subject">
+</label>
+</div>
+</div>
+<div>
+<label for="session">Academic Session</label>
+<select id="session">
+<option value="2026/2027" selected>2026/2027</option>
+<option value="2025/2026">2025/2026</option>
+</select>
+</div>
+<div>
+<label for="term">Term</label>
+<select id="term">
+<option value="">Choose term</option>
+<option value="first">First Term</option>
+<option value="second">Second Term</option>
+<option value="third">Third Term</option>
+</select>
+</div>
+</div>
+<div id="schoolDescription" style="margin-top:15px;display:none">
+<p class="school-heading" id="schoolHeading"></p>
+<p class="school-subheading" id="schoolSubheading"></p>
+</div>
+<p class="note">
+    In the connected dashboard, these choices will be restricted to the teacher's actual assignment.
+    A subject teacher will only receive the students for the class and subject assigned to that teacher.
+  </p>
+</section>
+<section class="card">
+<h2>Students</h2>
+<div class="info">
+<div><strong>School:</strong> <span id="schoolLabel">—</span></div>
+<div><strong>Class:</strong> <span id="classLabel">—</span></div>
+<div><strong>Subject:</strong> <span id="subjectLabel">—</span></div>
+<div><strong>Term:</strong> <span id="termLabel">—</span></div>
+<div><strong>Students:</strong> <span id="countLabel">0</span></div>
+</div>
+<div class="table-wrap" style="margin-top:15px">
+<table>
+<thead>
+<tr>
+<th>S/N</th>
+<th style="text-align:left">Student</th>
+<th>CA / 40</th>
+<th>Exam / 60</th>
+<th>Total / 100</th>
+<th>Grade</th>
+</tr>
+</thead>
+<tbody id="studentsBody">
+<tr><td colspan="6">Choose the school, class, subject and term to begin.</td></tr>
+</tbody>
+</table>
+</div>
+<div style="margin-top:16px;text-align:right">
+<button class="save" id="saveButton">Save Scores</button>
+</div>
+<div class="status" id="status"></div>
+</section>
+</main>
+<script>
+const API_URL =
+  "https://balad-staff-auth.6s9257wftb.workers.dev";
+
+const school = document.getElementById("school");
+// This page is the only client entry point that requests temporary College result permissions.
+const TEMP_ACCESS_MODE = "college_temporary_results";
+const className = document.getElementById("className");
+const subject = document.getElementById("subject");
+const department = document.getElementById("department");
+const departmentWrap = document.getElementById("departmentWrap");
+const session = document.getElementById("session");
+const term = document.getElementById("term");
+const customSubject = document.getElementById("customSubject");
+const customSubjectWrap = document.getElementById("customSubjectWrap");
+
+function getSelectedSubject() {
+  if (subject.value === "Other") {
+    return customSubject.value.trim();
+  }
+  return subject.value.trim();
+}
+
+function updateCustomSubject() {
+  const isOther = subject.value === "Other";
+  customSubjectWrap.style.display = isOther ? "block" : "none";
+  if (!isOther) customSubject.value = "";
+}
+const body = document.getElementById("studentsBody");
+const count = document.getElementById("countLabel");
+const saveButton = document.getElementById("saveButton");
+const statusBox = document.getElementById("status");
+
+const schoolHeading = document.getElementById("schoolHeading");
+const schoolSubheading = document.getElementById("schoolSubheading");
+const schoolDescription = document.getElementById("schoolDescription");
+
+const schoolData = {
+  primary: {
+    title: "BALAD NURSERY AND PRIMARY SCHOOLS",
+    subtitle: "Primary grading: A++ / A+ / A / B / C / D / F",
+    classes: ["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],},
+  junior: {
+    title: "BALAD COMPREHENSIVE COLLEGE",
+    subtitle: "Junior Secondary grading: A / B / C / D / E / F",
+    classes: ["JSS 1","JSS 2","JSS 3"],},
+  senior: {
+    title: "BALAD COMPREHENSIVE COLLEGE",
+    subtitle: "Senior Secondary grading: A / B / C / D / E / F",
+    classes: ["SS 1","SS 2","SS 3"],}
+};
+
+function getSession() {
+  const rawKeys = [
+    "staffSession",
+    "staffAuth",
+    "controlSession",
+    "authSession",
+    "staff"
+  ];
+
+  for (const key of rawKeys) {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) continue;
+    try {
+      const value = JSON.parse(raw);
+      if (value) return value;
+    } catch (_) {}
+  }
+
+  const token =
+    sessionStorage.getItem("baladStaffIdToken") ||
+    sessionStorage.getItem("baladControlIdToken") ||
+    "";
+
+  if (token) {
+    return {
+      accessToken: token,
+      role: sessionStorage.getItem("baladStaffRole") || "",
+      name: sessionStorage.getItem("baladStaffName") || "",
+      loginCode:
+        sessionStorage.getItem("baladStaffLoginCode") || ""
+    };
+  }
+
+  return null;
+}
+
+function getToken(session) {
+  return (
+    session?.accessToken ||
+    session?.idToken ||
+    session?.token ||
+    session?.id_token ||
+    ""
+  );
+}
+
+async function worker(action, payload = {}) {
+  const session = getSession();
+  const token = getToken(session);
+
+  if (!token) {
+    throw new Error(
+      "Your staff login session is missing. Please log in again."
+    );
+  }
+
+  const response = await fetch(
+    API_URL + "/staff-admin",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify({
+        action,
+        ...payload,
+        school: "college",
+        accessMode: TEMP_ACCESS_MODE
+      })
+    }
+  );
+
+  const data =
+    await response.json().catch(() => ({}));
+
+  if (!response.ok || !data.success) {
+    throw new Error(
+      data.error ||
+      data.message ||
+      "The Worker could not complete this request."
+    );
+  }
+
+  return data;
+}
+
+function grade(total, section) {
+  if (section === "primary") {
+    if (total >= 90) return "A++";
+    if (total >= 80) return "A+";
+    if (total >= 70) return "A";
+    if (total >= 60) return "B";
+    if (total >= 50) return "C";
+    if (total >= 40) return "D";
+    return "F";
+  }
+
+  if (section === "junior") {
+    if (total >= 70) return "A";
+    if (total >= 60) return "B";
+    if (total >= 50) return "C";
+    if (total >= 40) return "D";
+    if (total >= 30) return "E";
+    return "F";
+  }
+
+  if (total >= 75) return "A";
+  if (total >= 65) return "B";
+  if (total >= 55) return "C";
+  if (total >= 45) return "D";
+  if (total >= 40) return "E";
+  return "F";
+}
+
+function setStatus(message, error = false) {
+  statusBox.className =
+    "status " + (error ? "error" : "ok");
+  statusBox.textContent = message;
+}
+
+function canonClassName(value) {
+  const raw = String(value || "").trim();
+  const upper = raw.toUpperCase();
+  if (/^JSS\s*[123]$/.test(upper)) return upper.replace(/^JSS\s*/, "JSS ");
+  if (/^SS\s*[123]$/.test(upper)) return upper.replace(/^SS\s*/, "SS ");
+  if (/^NURSERY$/.test(upper) || /^NURSERY\s*1$/.test(upper)) return "Nursery 1";
+  return raw;
+}
+
+const seniorDepartmentOptions = ["Science - Agricultural Science","Science - Food and Nutrition","Arts","Commercial"];
+let subjectRegistersByDepartment = {};
+let loadedClassStudents = [];
+function normalizeDeptClient(student){
+  const text=[student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption,student.courseCombination].map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
+  if(text.includes("agricultural")) return "science_agricultural_science";
+  if(text.includes("food and nutrition")||text.includes("food & nutrition")||text.includes("food-nutrition")) return "science_food_and_nutrition";
+  if(/\bscience\b/.test(text)) return "science";
+  if(/\barts?\b/.test(text)) return "arts";
+  if(/\bcommercial\b|\bcommerce\b/.test(text)) return "commercial";
+  return text.replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+}
+function normalizeDeptChoice(value){
+  const text=String(value||"").toLowerCase();
+  if(text.includes("agricultural")) return "science_agricultural_science";
+  if(text.includes("food")) return "science_food_and_nutrition";
+  if(text.includes("science")) return "science";
+  if(text.includes("arts")) return "arts";
+  if(text.includes("commercial")) return "commercial";
+  return text;
+}
+function isGeneralSubjectClient(subject){
+  const key=String(subject||"").trim().toLowerCase().replace(/\s+/g," ");
+  return new Set(["english","english language","mathematics","maths","further mathematics","civic education","digital technology","diction","diction in english","islamic religious studies","irs","arabic","economics","physical and health education","phe"]).has(key);
+}
+function subjectsForStudent(student, selectedSubject){
+  // Temporary result entry records scores for every student in the selected class.
+  // Department-based eligibility remains available only in the normal result page.
+  if (school.value !== "primary") return true;
+  const keyName=String(selectedSubject||"").trim().toLowerCase();
+  const allRegistered=Object.values(subjectRegistersByDepartment||{}).flat().map(x=>String(x||"").trim().toLowerCase());
+  if(isGeneralSubjectClient(selectedSubject)) return allRegistered.includes(keyName);
+  const isSenior=/^SS\s*[123]/i.test(className.value);
+  if(!isSenior) return (subjectRegistersByDepartment["__class__"]||[]).some(x=>String(x).toLowerCase()===keyName);
+  const key=normalizeDeptClient(student);
+  const own=subjectRegistersByDepartment[key];
+  const fallback=subjectRegistersByDepartment["__class__"]||[];
+  const list=Array.isArray(own)&&own.length?own:fallback;
+  return list.some(x=>String(x).toLowerCase()===keyName);
+}
+
+async function loadStudents() {
+  if (!school.value || !className.value) {
+    body.innerHTML =
+      "<tr><td colspan='6'>Choose the school and class first.</td></tr>";
+    count.textContent = "0";
+    return;
+  }
+
+  try {
+    const data = await worker(
+      "list_students",
+      { school: "primary" === school.value ? "primary" : "college", className: className.value }
+    );
+
+    const students = (data.students || []).filter(student =>
+      canonClassName(student.className || student.class).toLowerCase() === canonClassName(className.value).toLowerCase()
+    );
+    loadedClassStudents = students;
+
+    if (!students.length) {
+      body.innerHTML =
+        "<tr><td colspan='6'>No students are currently assigned to this class.</td></tr>";
+      count.textContent = "0";
+      return;
+    }
+
+    body.innerHTML = students.map(
+      (student, index) => `
+        <tr data-student-id="${escapeHtml(student.studentId || student.id || "")}" data-department="${escapeHtml(normalizeDeptClient(student))}" data-eligible="${subjectsForStudent(student,getSelectedSubject()) ? "true" : "false"}">
+          <td>${index + 1}</td>
+          <td class="name">${escapeHtml(student.studentName || "—")}${/^SS\s*[123]/i.test(className.value)?`<small style="display:block;color:#64748b">${escapeHtml([student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption].filter(Boolean).join(" · ")||"Department not recorded")}</small>`:""}</td>
+          <td>
+            <input class="score ca" type="number" min="0" max="40" placeholder="${subjectsForStudent(student,getSelectedSubject())?"0":"Not registered"}" ${subjectsForStudent(student,getSelectedSubject())?"":"disabled"}>
+          </td>
+          <td>
+            <input class="score exam" type="number" min="0" max="60" placeholder="${subjectsForStudent(student,getSelectedSubject())?"0":"Not registered"}" ${subjectsForStudent(student,getSelectedSubject())?"":"disabled"}>
+          </td>
+          <td class="total">${subjectsForStudent(student,getSelectedSubject())?"0":"—"}</td>
+          <td class="grade">${subjectsForStudent(student,getSelectedSubject())?grade(0, school.value):"Not registered"}</td>
+        </tr>
+      `
+    ).join("");
+
+    count.textContent = String(students.length);
+
+    body.querySelectorAll("input").forEach(
+      input => {
+        input.addEventListener(
+          "input",
+          () => recalculate(input.closest("tr"))
+        );
+      }
+    );
+
+  } catch (error) {
+    body.innerHTML =
+      "<tr><td colspan='6'>Unable to load students.</td></tr>";
+    count.textContent = "0";
+    setStatus(error.message, true);
+  }
+}
+
+function recalculate(row) {
+  const caInput = row.querySelector(".ca");
+  const examInput = row.querySelector(".exam");
+
+  const ca = Number(caInput.value || 0);
+  const exam = Number(examInput.value || 0);
+
+  const totalCell = row.querySelector(".total");
+  const gradeCell = row.querySelector(".grade");
+
+  if (
+    ca < 0 || ca > 40 ||
+    exam < 0 || exam > 60
+  ) {
+    totalCell.textContent = "Invalid";
+    gradeCell.textContent = "—";
+    return;
+  }
+
+  const total = ca + exam;
+  totalCell.textContent = total;
+  gradeCell.textContent =
+    grade(total, school.value);
+}
+
+function populateSchoolOptions() {
+  className.innerHTML =
+    '<option value="">Choose class</option>';
+
+  subject.innerHTML =
+    '<option value="">Choose subject</option>';
+
+  if (!school.value) {
+    schoolDescription.style.display = "none";
+    body.innerHTML =
+      "<tr><td colspan='6'>Choose the school, class, subject and term to begin.</td></tr>";
+    return;
+  }
+
+  const data = schoolData[school.value];
+
+  schoolDescription.style.display = "block";
+  schoolHeading.textContent = data.title;
+  schoolSubheading.textContent = data.subtitle;
+
+  data.classes.forEach(item => {
+    const option =
+      document.createElement("option");
+    option.value = item;
+    option.textContent = item;
+    className.appendChild(option);
+  });
+
+  department.value="";
+  departmentWrap.style.display="none";
+  applyTeacherAssignments();
+  updateCustomSubject();
+
+  render();
+}
+
+function applyTeacherAssignments() {
+  const session = getSession();
+
+  const role =
+    String(
+      session?.role ||
+      sessionStorage.getItem("baladStaffRole") ||
+      ""
+    ).toLowerCase();
+
+  // Assignment filters are deliberately not applied in this dedicated College-only page.
+  if (school.value !== "primary") return;
+
+  if (!["teacher","class_teacher"].includes(role)) {
+    return;
+  }
+
+  const assignedClasses =
+    Array.isArray(session?.assignedClasses)
+      ? session.assignedClasses.map(
+          x => String(x).trim().toLowerCase()
+        )
+      : [];
+
+  const assignedSubjects =
+    Array.isArray(session?.assignedSubjects)
+      ? session.assignedSubjects.map(
+          x => canonClassName(x).toLowerCase()
+        )
+      : [];
+
+  [...className.options].forEach(option => {
+    if (!option.value) return;
+
+    option.hidden =
+      assignedClasses.length > 0 &&
+      !assignedClasses.includes(
+        canonClassName(option.value).toLowerCase()
+      );
+  });
+
+  [...subject.options].forEach(option => {
+    if (!option.value) return;
+
+    option.hidden =
+      option.value !== "Other" &&
+      assignedSubjects.length > 0 &&
+      !assignedSubjects.includes(
+        option.value.trim().toLowerCase()
+      );
+  });
+
+  const visibleClass =
+    [...className.options].find(
+      option =>
+        option.value &&
+        !option.hidden
+    );
+
+  const visibleSubject =
+    [...subject.options].find(
+      option =>
+        option.value &&
+        !option.hidden
+    );
+
+  if (visibleClass && !className.value) {
+    className.value = visibleClass.value;
+  }
+
+  if (visibleSubject && !subject.value) {
+    subject.value = visibleSubject.value;
+  }
+}
+
+async function loadSubjectRegister() {
+  const cls=className.value, isSenior=/^SS\s*[123]/i.test(cls);
+  departmentWrap.style.display="none"; // Department is not a result-entry filter.
+  subjectRegistersByDepartment={};
+  subject.innerHTML='<option value="">Loading registered subjects...</option>';
+  if(!school.value||!cls||!term.value||!session.value){subject.innerHTML='<option value="">Choose class and term first</option>';return;}
+  try{
+    const schoolKey=school.value==="primary"?"primary":"college";
+    const requests=isSenior?seniorDepartmentOptions.map(async label=>{
+      const data=await worker("get_class_subject_register",{school:schoolKey,className:cls,department:label,term:term.value,session:session.value});
+      const key=normalizeDeptChoice(label);
+      subjectRegistersByDepartment[key]=Array.isArray(data.register?.subjects)?data.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
+    }):[];
+    const [classData]=await Promise.all([worker("get_class_subject_register",{school:schoolKey,className:cls,department:"",term:term.value,session:session.value}),...requests]);
+    subjectRegistersByDepartment["__class__"]=Array.isArray(classData.register?.subjects)?classData.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
+    const union=new Map();
+    Object.values(subjectRegistersByDepartment).flat().forEach(name=>{const key=String(name).trim().toLowerCase();if(key&&key!=="other"&&!union.has(key))union.set(key,String(name).trim());});
+    const subjects=[...union.values()];
+    const staff=getSession()||{},role=String(staff.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase(),assigned=(staff.assignedSubjects||[]).map(x=>String(x).trim().toLowerCase());
+    const allowed=["teacher","subject_teacher"].includes(role)&&assigned.length?subjects.filter(x=>assigned.includes(x.toLowerCase())):subjects;
+    subject.innerHTML='<option value="">Choose subject</option>';
+    allowed.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
+    if(!subjects.length)setStatus("No subject register is saved for this class and term. Ask the Class Teacher or Control to save the register.",true);
+    else setStatus(isSenior?"Department subject registers loaded. All students will remain visible; only eligible students can receive scores.":"Class subject register loaded.");
+    applyTeacherAssignments();updateCustomSubject();
+  }catch(error){subject.innerHTML='<option value="">Subject register unavailable</option>';setStatus(error.message,true);}
+}
+
+function render() {
+  document.getElementById("schoolLabel").textContent =
+    school.value
+      ? schoolData[school.value].title
+      : "—";
+
+  document.getElementById("classLabel").textContent =
+    className.value || "—";
+
+  document.getElementById("subjectLabel").textContent =
+    getSelectedSubject() || "—";
+
+  document.getElementById("termLabel").textContent =
+    term.value
+      ? term.options[term.selectedIndex].text
+      : "—";
+
+  if (
+    !school.value ||
+    !className.value ||
+    !getSelectedSubject() ||
+    !term.value
+  ) {
+    body.innerHTML =
+      "<tr><td colspan='6'>Choose the school, class, subject and term to begin.</td></tr>";
+    count.textContent = "0";
+    return;
+  }
+
+  loadStudents();
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+school.addEventListener(
+  "change",
+  populateSchoolOptions
+);
+
+className.addEventListener("change",async()=>{await loadSubjectRegister();render();});
+department.addEventListener("change",async()=>{await loadSubjectRegister();await loadStudents();});
+
+subject.addEventListener(
+  "change",
+  () => {
+    updateCustomSubject();
+    render();
+  }
+);
+
+customSubject.addEventListener(
+  "input",
+  render
+);
+
+term.addEventListener("change",async()=>{await loadSubjectRegister();render();});
+session.addEventListener("change",async()=>{await loadSubjectRegister();render();});
+
+saveButton.addEventListener(
+  "click",
+  async () => {
+
+    if (
+      !school.value ||
+      !className.value ||
+      !getSelectedSubject() ||
+      !term.value
+    ) {
+      setStatus(
+        "Choose the school, class, subject and term first.",
+        true
+      );
+      return;
+    }
+
+    const rows =
+      [...body.querySelectorAll(
+        "tr[data-student-id]"
+      )];
+
+    if (!rows.length) {
+      setStatus(
+        "No students are loaded.",
+        true
+      );
+      return;
+    }
+
+    const eligibleRows = rows.filter(row => row.dataset.eligible !== "false");
+    if (!eligibleRows.length) { setStatus("No students in this class are registered for this subject.",true); return; }
+    for (const row of eligibleRows) {
+      const caInput=row.querySelector(".ca");
+      const examInput=row.querySelector(".exam");
+      if (!caInput.value.trim() || !examInput.value.trim()) {
+        setStatus("Enter both CA and Exam scores for every student. Type 0 where a student scored zero.",true);
+        return;
+      }
+      const ca=Number(caInput.value);
+      const exam=Number(examInput.value);
+
+      if (
+        ca < 0 || ca > 40 ||
+        exam < 0 || exam > 60
+      ) {
+        setStatus(
+          "Every CA must be 0–40 and every Exam must be 0–60.",
+          true
+        );
+        return;
+      }
+    }
+
+    const results =
+      eligibleRows.map(row => ({
+        studentId:
+          row.dataset.studentId,
+
+        ca:
+          Number(
+            row.querySelector(".ca").value || 0
+          ),
+
+        exam:
+          Number(
+            row.querySelector(".exam").value || 0
+          )
+      }));
+
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+
+    try {
+
+      const data =
+        await worker(
+          "save_subject_results",
+          {
+            school:
+              school.value === "primary"
+                ? "primary"
+                : "college",
+
+            section:
+              school.value,
+
+            className:
+              className.value,
+
+            department:
+              "",
+
+            subject:
+              getSelectedSubject(),
+
+            customSubject:
+              subject.value === "Other",
+
+            term:
+              term.value,
+
+            session:
+              session.value,
+
+            results
+          }
+        );
+
+      const saved =
+        Number(data.savedCount || 0);
+
+      const failed =
+        Number(data.failedCount || 0);
+
+      if (failed) {
+        setStatus(
+          `${saved} result(s) saved. ${failed} row(s) could not be saved.`,
+          true
+        );
+      } else {
+        setStatus(
+          `${saved} result(s) saved successfully. Calculations and grades are now stored in the student result records.`
+        );
+      }
+
+    } catch (error) {
+
+      setStatus(
+        error.message,
+        true
+      );
+
+    } finally {
+
+      saveButton.disabled = false;
+      saveButton.textContent = "Save Scores";
+
+    }
+  }
+);
+
+school.value = "junior";
+populateSchoolOptions();
+</script>
+<footer>
+  <div class="footer-bottom">
+    © <span data-year></span> BALAD Private Schools. All Rights Reserved.
+    <div class="site-footer-developer">Web developer: <a href="https://wa.me/2349164435249" target="_blank" rel="noopener noreferrer">Lade</a></div>
+  </div>
+</footer>
+</body>
+</html>

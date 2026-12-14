@@ -314,7 +314,7 @@ function canonClassName(value) {
   return raw;
 }
 
-const seniorDepartmentOptions = ["Science","Arts","Commercial","Science - Agricultural Science","Science - Food and Nutrition"];
+const seniorDepartmentOptions = ["Science - Agricultural Science","Science - Food and Nutrition","Arts","Commercial"];
 let subjectRegistersByDepartment = {};
 let loadedClassStudents = [];
 function normalizeDeptClient(student){
@@ -336,22 +336,21 @@ function normalizeDeptChoice(value){
   return text;
 }
 function subjectsForStudent(student, selectedSubject){
-  const keyName=String(selectedSubject||"").trim().toLowerCase();
+  const subjectKey=String(selectedSubject||"").trim().toLowerCase();
+  if(!subjectKey) return false;
   const isSenior=/^SS\s*[123]/i.test(className.value);
-  const classWide=subjectRegistersByDepartment["__class__"]||[];
-  if(!isSenior) return classWide.some(x=>String(x).trim().toLowerCase()===keyName);
-  const electives=["agricultural science","food and nutrition","technical drawing","td"];
-  const departmentKeys=["science_agricultural_science","science_food_and_nutrition","science","arts","commercial"];
-  const has=(key)=>(subjectRegistersByDepartment[key]||[]).some(x=>String(x).trim().toLowerCase()===keyName);
-  const hasScience=has("science")||has("science_agricultural_science")||has("science_food_and_nutrition");
-  const hasArts=has("arts"),hasCommercial=has("commercial");
-  const hasAnyDepartmentRegister=["science","arts","commercial","science_agricultural_science","science_food_and_nutrition"].some(key=>(subjectRegistersByDepartment[key]||[]).length>0);
-  if(electives.includes(keyName)) return hasScience||hasArts||hasCommercial||classWide.some(x=>String(x).trim().toLowerCase()===keyName);
-  if(hasScience&&hasArts&&hasCommercial) return true;
-  const studentKey=normalizeDeptClient(student);
-  const studentHas=studentKey==="science"||studentKey.startsWith("science_")?hasScience:studentKey==="arts"?hasArts:studentKey==="commercial"?hasCommercial:false;
-  const legacyClassWideOnly=!hasAnyDepartmentRegister&&classWide.some(x=>String(x).trim().toLowerCase()===keyName);
-  return studentHas||legacyClassWideOnly;
+  const classRegister=subjectRegistersByDepartment["__class__"]||[];
+  if(!isSenior) return classRegister.some(x=>String(x).trim().toLowerCase()===subjectKey);
+  // A class-level subject or a subject registered in every Senior department
+  // is general and must be available to every student, irrespective of stream.
+  const deptKeys=["science_agricultural_science","science_food_and_nutrition","arts","commercial"];
+  const generalSubjects=new Set(["english","english language","mathematics","maths","civic education","digital technology","diction","diction in english","irs","islamic religious studies","arabic","economics","further mathematics","further maths"]);
+  const isGeneral=generalSubjects.has(subjectKey) ||
+    classRegister.some(x=>String(x).trim().toLowerCase()===subjectKey) ||
+    deptKeys.every(k=>(subjectRegistersByDepartment[k]||[]).some(x=>String(x).trim().toLowerCase()===subjectKey));
+  if(isGeneral) return true;
+  const key=normalizeDeptClient(student);
+  return (subjectRegistersByDepartment[key]||[]).some(x=>String(x).trim().toLowerCase()===subjectKey);
 }
 
 async function loadStudents() {
@@ -369,7 +368,7 @@ async function loadStudents() {
     );
 
     const students = (data.students || []).filter(student =>
-      canonClassName(student.className || student.class).toLowerCase() === canonClassName(className.value).toLowerCase()
+      canonClassName(student.className || student.class).replace(/\s+/g," ").trim().toLowerCase() === canonClassName(className.value).replace(/\s+/g," ").trim().toLowerCase()
     );
     loadedClassStudents = students;
 
@@ -674,13 +673,11 @@ saveButton.addEventListener(
 
     const eligibleRows = rows.filter(row => row.dataset.eligible !== "false");
     if (!eligibleRows.length) { setStatus("No students in this class are registered for this subject.",true); return; }
-    const isSeniorElective=/^SS\s*[123]/i.test(className.value) && ["agricultural science","food and nutrition","technical drawing","td"].includes(getSelectedSubject().trim().toLowerCase());
     for (const row of eligibleRows) {
       const caInput=row.querySelector(".ca");
       const examInput=row.querySelector(".exam");
-      if (!caInput.value.trim() && !examInput.value.trim() && isSeniorElective) continue;
       if (!caInput.value.trim() || !examInput.value.trim()) {
-        setStatus("Enter both CA and Exam scores for each student taking this elective. Leave both blank for students who did not choose it.",true);
+        setStatus("Enter both CA and Exam scores for every student. Type 0 where a student scored zero.",true);
         return;
       }
       const ca=Number(caInput.value);
@@ -698,15 +695,21 @@ saveButton.addEventListener(
       }
     }
 
-    const submittedRows = eligibleRows.filter(row =>
-      row.querySelector(".ca").value.trim() !== "" && row.querySelector(".exam").value.trim() !== ""
-    );
-    if (!submittedRows.length) { setStatus("Enter scores for at least one student before saving.",true); return; }
-    const results = submittedRows.map(row => ({
-      studentId: row.dataset.studentId,
-      ca: Number(row.querySelector(".ca").value),
-      exam: Number(row.querySelector(".exam").value)
-    }));
+    const results =
+      eligibleRows.map(row => ({
+        studentId:
+          row.dataset.studentId,
+
+        ca:
+          Number(
+            row.querySelector(".ca").value || 0
+          ),
+
+        exam:
+          Number(
+            row.querySelector(".exam").value || 0
+          )
+      }));
 
     saveButton.disabled = true;
     saveButton.textContent = "Saving...";

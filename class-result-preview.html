@@ -61,7 +61,6 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div><b>TERM:</b> <span id="term">—</span></div>
       <div><b>NAME OF STUDENT:</b> <span id="studentName">—</span></div>
       <div><b>CLASS:</b> <span id="studentClass">—</span></div>
-      <div><b>ARM:</b> <span id="studentArm">—</span></div>
       <div><b>DEPARTMENT:</b> <span id="studentDepartment">—</span></div>
       <div><b>GENDER:</b> <span id="studentGender">—</span></div>
       <div><b>AGE:</b> <span id="studentAge">—</span></div>
@@ -92,7 +91,6 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div><b>HEAD TEACHER'S COMMENT:</b> <span id="headTeacherComment">—</span></div>
       <div><b>PRINCIPAL'S COMMENT:</b> <span id="principalComment">—</span></div>
       <div><b>PRINCIPAL:</b> <span id="principalName">—</span></div>
-      <div><b>RESUMPTION DATE:</b> <span id="resumptionDate">—</span></div>
     </div>
     <div class="footer" id="footer">© BALAD COMPREHENSIVE COLLEGE</div>
   </div>
@@ -124,7 +122,6 @@ function render(){
  document.getElementById("term").textContent=({first:"FIRST TERM",second:"SECOND TERM",third:"THIRD TERM"})[String(payload.term||"").toLowerCase()]||payload.term||results[0]?.term||"—";
  document.getElementById("studentName").textContent=student.studentName||"—";
  document.getElementById("studentClass").textContent=student.className||"—";
- document.getElementById("studentArm").textContent=student.arm||"—";
  document.getElementById("studentDepartment").textContent=student.department||"—";
  document.getElementById("studentGender").textContent=student.gender||student.sex||"—";
  document.getElementById("studentAge").textContent=student.age??student.studentAge??"—";
@@ -144,16 +141,24 @@ function render(){
  const settings=payload.settings||{};
  document.getElementById("headTeacherComment").textContent=settings.headTeacherComment||student.headTeacherComment||student.teacherHeadComment||"—";
  document.getElementById("principalComment").textContent=settings.principalComment||student.principalComment||payload.principalComment||"—";
- document.getElementById("principalName").textContent=settings.principalName||student.principalName||payload.principalName||"—";
- document.getElementById("resumptionDate").textContent=settings.resumptionDate||settings.nextTerm||student.resumptionDate||payload.resumptionDate||"—";
- let total=0;
+ const approvalName=settings.principalName||student.principalName||payload.principalName||settings.headTeacherName||student.headTeacherName||payload.headTeacherName||"—";
+ const primarySection=section==="primary";
+ document.getElementById("headTeacherCommentRow").style.display=primarySection?"block":"none";
+ document.getElementById("principalCommentRow").style.display=primarySection?"none":"block";
+ document.getElementById("approvalRole").textContent=primarySection?"HEAD TEACHER'S SIGNATURE":"PRINCIPAL'S SIGNATURE";
+ document.getElementById("principalName").textContent=approvalName;
+ let total=0, completed=0;
  document.getElementById("resultsBody").innerHTML=results.map((x,i)=>{
-   const n=Number(x.total??((Number(x.ca)||0)+(Number(x.exam)||0))); total+=n;
-   return `<tr><td>${i+1}</td><td class="left">${esc(x.subject)}</td><td>${esc(x.ca)}</td><td>${esc(x.exam)}</td><td>${n}</td><td>${esc(x.grade)}</td><td>${esc(x.remark||"")}</td></tr>`;
+   const hasCA=x.ca!==undefined&&x.ca!==null&&x.ca!=="";
+   const hasExam=x.exam!==undefined&&x.exam!==null&&x.exam!=="";
+   const complete=hasCA&&hasExam;
+   const n=complete?Number(x.total??(Number(x.ca)+Number(x.exam))):null;
+   if(complete){total+=n;completed++;}
+   return `<tr><td>${i+1}</td><td class="left">${esc(x.subject)}</td><td>${complete?esc(x.ca):"—"}</td><td>${complete?esc(x.exam):"—"}</td><td>${complete?n:"Pending"}</td><td>${complete?esc(x.grade||""):"Pending"}</td><td>${complete?esc(x.remark||""):"Awaiting scores"}</td></tr>`;
  }).join("") || "<tr><td colspan='7'>No subject results.</td></tr>";
- document.getElementById("totalScore").textContent=total+" / "+(results.length*100);
- document.getElementById("currentAverage").textContent=Number.isFinite(Number(student.average))&&student.average!==""?Number(student.average).toFixed(1)+"%":(results.length?(total/results.length).toFixed(1)+"%":"—");
- document.getElementById("subjectCount").textContent=student.expectedSubjectCount||results.length;
+ document.getElementById("totalScore").textContent=total+" / "+(completed*100)+" (completed subjects)";
+ document.getElementById("currentAverage").textContent=completed?(total/completed).toFixed(1)+"%":"—";
+ document.getElementById("subjectCount").textContent=(student.expectedSubjectCount||results.length)+" expected; "+completed+" completed";
 }
 if(students.length){
  empty.style.display="none"; result.style.display="block";

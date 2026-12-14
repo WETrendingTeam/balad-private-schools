@@ -371,7 +371,7 @@ td.name,th.name{text-align:left}
 <h2>Registered Subjects</h2>
 <p class="note">The registered subject list determines the expected subject count and completion status. For SS classes, save a separate list for each department. Changing a list does not delete previously saved scores.</p>
 <div class="controls" style="grid-template-columns:1fr 2fr">
-<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="">All Departments — Full Class</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
+<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
 <div><label for="registeredSubjects">Subjects (one subject per line)</label><textarea id="registeredSubjects" rows="7" style="width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font:14px Arial"></textarea></div>
 </div>
 <div class="actions" style="margin-top:10px"><button class="secondary" id="loadRegisterBtn" type="button">Load Register</button><button class="secondary" id="saveRegisterBtn" type="button">Save Subject Register</button></div>
@@ -848,7 +848,7 @@ async function loadClassResults(){
         term,
         session,
         school:window.reviewSchool || "",
-        department:/^SS\s*[123]/i.test(className)?(document.getElementById("departmentSelect")?.value||""):""
+        department:""
       }
     );
 

@@ -335,22 +335,21 @@ function normalizeDeptChoice(value){
   if(text.includes("commercial")) return "commercial";
   return text;
 }
+function isGeneralSubjectClient(subject){
+  const key=String(subject||"").trim().toLowerCase().replace(/\s+/g," ");
+  return new Set(["english","english language","mathematics","maths","further mathematics","civic education","digital technology","diction","diction in english","islamic religious studies","irs","arabic","economics","physical and health education","phe"]).has(key);
+}
 function subjectsForStudent(student, selectedSubject){
-  const subjectKey=String(selectedSubject||"").trim().toLowerCase();
-  if(!subjectKey) return false;
+  const keyName=String(selectedSubject||"").trim().toLowerCase();
+  const allRegistered=Object.values(subjectRegistersByDepartment||{}).flat().map(x=>String(x||"").trim().toLowerCase());
+  if(isGeneralSubjectClient(selectedSubject)) return allRegistered.includes(keyName);
   const isSenior=/^SS\s*[123]/i.test(className.value);
-  const classRegister=subjectRegistersByDepartment["__class__"]||[];
-  if(!isSenior) return classRegister.some(x=>String(x).trim().toLowerCase()===subjectKey);
-  // A class-level subject or a subject registered in every Senior department
-  // is general and must be available to every student, irrespective of stream.
-  const deptKeys=["science_agricultural_science","science_food_and_nutrition","arts","commercial"];
-  const generalSubjects=new Set(["english","english language","mathematics","maths","civic education","digital technology","diction","diction in english","irs","islamic religious studies","arabic","economics","further mathematics","further maths"]);
-  const isGeneral=generalSubjects.has(subjectKey) ||
-    classRegister.some(x=>String(x).trim().toLowerCase()===subjectKey) ||
-    deptKeys.every(k=>(subjectRegistersByDepartment[k]||[]).some(x=>String(x).trim().toLowerCase()===subjectKey));
-  if(isGeneral) return true;
+  if(!isSenior) return (subjectRegistersByDepartment["__class__"]||[]).some(x=>String(x).toLowerCase()===keyName);
   const key=normalizeDeptClient(student);
-  return (subjectRegistersByDepartment[key]||[]).some(x=>String(x).trim().toLowerCase()===subjectKey);
+  const own=subjectRegistersByDepartment[key];
+  const fallback=subjectRegistersByDepartment["__class__"]||[];
+  const list=Array.isArray(own)&&own.length?own:fallback;
+  return list.some(x=>String(x).toLowerCase()===keyName);
 }
 
 async function loadStudents() {
@@ -368,7 +367,7 @@ async function loadStudents() {
     );
 
     const students = (data.students || []).filter(student =>
-      canonClassName(student.className || student.class).replace(/\s+/g," ").trim().toLowerCase() === canonClassName(className.value).replace(/\s+/g," ").trim().toLowerCase()
+      canonClassName(student.className || student.class).toLowerCase() === canonClassName(className.value).toLowerCase()
     );
     loadedClassStudents = students;
 

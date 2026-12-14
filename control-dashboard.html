@@ -2643,19 +2643,43 @@ OTHER = CUSTOM SUBJECT
 */
 
 const PRIMARY_SUBJECTS=[
- "Numeracy","Literacy","Islamic Studies","Creative Art","Social Science","Pre-Science","Rhymes","Health Habits",
- "Nursery Science","Social Habits","Civic Education","Basic Science and Technology","Social Habits and Personal Development",
- "Health Habits and PHE","Ede Yoruba","Arabic","Arabic Studies","Quran","Diction in English","Diction",
- "English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies",
- "ICT","Handwriting","Physical & Health Education","French","Creative Arts","Basic Digital Literacy","PVS","Other"
+ "English Language",
+ "Mathematics",
+ "Basic Science",
+ "Basic Technology",
+ "Social Studies",
+ "Civic Education",
+ "Computer Studies",
+ "Agricultural Science",
+ "Home Economics",
+ "Religious Studies",
+ "Physical & Health Education",
+ "French",
+ "Creative Arts",
+ "Other"
 ];
 
 const COLLEGE_SUBJECTS=[
- "English Studies","English Language","Mathematics","Business Studies","Basic Science and Technology",
- "Cultural and Creative Arts","Social Studies","Social and Citizenship Education","History","French","Arabic","Yoruba",
- "Islamic Religious Studies","Physical and Health Education","Digital Technology","Agricultural Science","Home Economics",
- "Diction","Garment-Making","Physics","Chemistry","Biology","Further Mathematics","Accounting","Commerce",
- "Marketing","Economics","Government","Literature in English","Technical Drawing","Food and Nutrition","Civic Education","Other"
+ "English Language",
+ "Mathematics",
+ "Further Mathematics",
+ "Physics",
+ "Chemistry",
+ "Biology",
+ "Agricultural Science",
+ "Economics",
+ "Government",
+ "Commerce",
+ "Accounting",
+ "Geography",
+ "Literature in English",
+ "Civic Education",
+ "Computer Studies",
+ "Data Processing",
+ "Christian Religious Studies",
+ "Islamic Religious Studies",
+ "French",
+ "Other"
 ];
 
 
@@ -2666,7 +2690,7 @@ CLASS OPTIONS
 */
 
 const PRIMARY_CLASSES=[
- "Pre-Nursery", "Nursery 1", "Nursery 2", "KG",
+ "Playground", "KG", "Nursery 1", "Nursery 2",
  "Basic 1", "Basic 2", "Basic 3", "Basic 4", "Basic 5A", "Basic 5B"
 ];
 
@@ -3684,6 +3708,7 @@ window.applyPrimary2026Setup=async function(){
  ];
 
  const setup=[
+  ["PRI001","Mrs Suleiman","Playground"],
   ["PRI002","Mrs AbdulSalam","KG"],
   ["PRI003","Mrs Abe","Nursery 1"],
   ["PRI004","Mrs Olaniyan","Nursery 2"],
@@ -5833,7 +5858,7 @@ function classNameKey(value){
 
 function standardClassRows(){
  const isCollege=selectedSchool==="secondary";
- const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...PRIMARY_CLASSES];
+ const names=isCollege?[...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]:[...BALAD_PRIMARY_CLASSES];
  return names.map(name=>({name,school:isCollege?"college":"primary",section:isCollege?"College":"Nursery & Primary",capacity:35,useArms:false,useDepartments:isCollege&&/^SS\s*[123]$/i.test(name),departments:isCollege&&/^SS\s*[123]$/i.test(name)?[...BALAD_SENIOR_DEPARTMENTS]:[],active:true,__standard:true}));
 }
 
@@ -6017,43 +6042,6 @@ SUBJECTS
 ==================================================
 */
 
-// Approved class-specific catalogue. Only lists explicitly recovered from the
-// school's supplied subject records are auto-filled; unconfirmed senior lists
-// remain editable and are never guessed.
-const BALAD_APPROVED_SUBJECTS = {
-  "Pre-Nursery": ["Numeracy","Literacy","Islamic Studies","Creative Art","Social Science","Pre-Science","Rhymes","Health Habits"],
-  "Nursery 1": ["Numeracy","Literacy","Nursery Science","Health Habits","Creative Art","Islamic Studies","Rhymes","Social Habits"],
-  "Nursery 2": ["Numeracy","Literacy","Civic Education","Basic Science and Technology","Social Habits and Personal Development","Health Habits and PHE","Ede Yoruba","Arabic","Rhymes","Creativity","Hand Writing","Islamic Studies","Diction in English"],
-  "KG": ["Numeracy","Literacy","Civic Education","Basic Science and Technology","Social Habits and Personal Development","Health Habits and PHE","Ede Yoruba","Arabic","Rhymes","Creativity","Hand Writing","Islamic Studies","Diction in English"],
-  "Basic 1": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","ICT","Handwriting","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 2": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","ICT","Handwriting","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 3": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","ICT","Handwriting","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 4": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","Basic Digital Literacy","PVS","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 5A": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","Basic Digital Literacy","PVS","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "Basic 5B": ["English Language","Mathematics","Basic Science","Yoruba","History","Social and Citizenship Studies","Basic Digital Literacy","PVS","Islamic Studies","Arabic Studies","Physical & Health Education","Quran","Diction","French","Creative Arts"],
-  "JSS 1": ["Business Studies","Cultural and Creative Arts","English Studies","Mathematics","History","Inter. Sc.","Physical and Health Education","French","Social and Citizenship Education","Diction","Yoruba","Digital Technology","Garment-Making","Arabic","Islamic Religious Studies"],
-  "JSS 2": ["English Studies","Mathematics","Business Studies","Basic Science and Technology","Cultural and Creative Arts","Social Studies","Social and Citizenship Education","History","French","Arabic","Yoruba","Islamic Religious Studies","Physical and Health Education","Digital Technology","Agricultural Science","Home Economics","Diction","Garment-Making"],
-  "JSS 3": ["English Studies","Mathematics","Business Studies","Basic Science and Technology","Cultural and Creative Arts","Social Studies","Social and Citizenship Education","History","French","Arabic","Yoruba","Islamic Religious Studies","Physical and Health Education","Digital Technology","Agricultural Science","Home Economics","Diction","Garment-Making"]
-};
-
-function loadApprovedSubjectsForBulkClass(){
- const cls=document.getElementById("bulkSubjectClass")?.value||"";
- const box=document.getElementById("bulkSubjectPaste");
- const dept=document.getElementById("bulkSubjectDepartment");
- if(!box)return;
- const subjects=BALAD_APPROVED_SUBJECTS[cls];
- if(subjects){box.value=subjects.join("\n");previewBulkSubjects();}
- else if(/^SS\s*[123]/i.test(cls)){
-   // Senior subjects depend on department and the student's single elective choice.
-   // Do not prefill a misleading combined list or count all elective options.
-   box.value="";
-   const preview=document.getElementById("bulkSubjectPreview");
-   const count=document.getElementById("bulkSubjectCount");
-   if(count)count.textContent="Senior subject list requires the confirmed department and elective selection.";
-   if(preview)preview.innerHTML="<p>Select the department and enter its confirmed subject register. Agricultural Science, Food and Nutrition and Technical Drawing are one elective choice; do not register all three as compulsory subjects.</p>";
- }
-}
-
 function populateBulkSubjectClasses(){
  const select=document.getElementById("bulkSubjectClass");
  if(!select)return;
@@ -6106,9 +6094,6 @@ async function saveBulkClassSubjects(){
 }
 window.saveBulkClassSubjects = saveBulkClassSubjects;
 
-const bulkClassPicker=document.getElementById("bulkSubjectClass");
-if(bulkClassPicker) bulkClassPicker.addEventListener("change",loadApprovedSubjectsForBulkClass);
-
 async function loadSubjects(){
 
  if(!selectedSchool)return;
@@ -6116,17 +6101,15 @@ async function loadSubjects(){
 
  try{
 
-   const [catalogResult, registerResult] = await Promise.all([
-     worker("list_subjects", {school:selectedSchool}),
-     worker("list_class_subject_registers", {school:selectedSchool})
-   ]);
-   const catalog = Array.isArray(catalogResult?.subjects) ? catalogResult.subjects : [];
-   const registers = Array.isArray(registerResult?.registers) ? registerResult.registers : [];
-   const savedNames = registers.flatMap(r => Array.isArray(r.subjects) ? r.subjects : []);
-   const merged = new Map();
-   [...catalog, ...savedNames.map(name => typeof name === "string" ? {name, id:"", active:true} : name)]
-     .forEach(item => { const name=String(item?.name||item?.subject||"").trim(); if(name && !merged.has(name.toLowerCase())) merged.set(name.toLowerCase(), {...item,name}); });
-   subjectData = [...merged.values()];
+   const d=
+   await worker(
+     "list_subjects",
+     {school:selectedSchool}
+   );
+
+
+   subjectData=
+   d.subjects||[];
 
 
    document
@@ -6723,7 +6706,7 @@ msg=>{
 let studentClassSelection={className:"",placement:""};
 let pendingStudentImport=[];
 
-// One authoritative class catalogue is defined above in PRIMARY_CLASSES and COLLEGE_CLASSES.
+const BALAD_PRIMARY_CLASSES=["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"];
 const BALAD_COLLEGE_JUNIOR=["JSS 1","JSS 2","JSS 3"];
 const BALAD_COLLEGE_SENIOR=["SS 1","SS 2","SS 3"];
 const BALAD_PRIMARY_ARMS=["A","B"];
@@ -6740,7 +6723,7 @@ function canonStudentClass(value) {
 }
 
 function studentClassList(){
-  return selectedSchool==="secondary" ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR] : PRIMARY_CLASSES;
+  return selectedSchool==="secondary" ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR] : BALAD_PRIMARY_CLASSES;
 }
 function studentPlacementList(className){
   if(selectedSchool!=="secondary") return ["Whole class"];
@@ -6781,7 +6764,7 @@ window.renderStudentClassCards=function(){
   const primary=document.getElementById("primaryStudentClassCards");
   const junior=document.getElementById("juniorStudentClassCards");
   const senior=document.getElementById("seniorStudentClassCards");
-  if(primary) primary.innerHTML=selectedSchool==="secondary"?"<div class='control-muted'>Select Nursery &amp; Primary from the School menu.</div>":PRIMARY_CLASSES.map(makeCard).join("");
+  if(primary) primary.innerHTML=selectedSchool==="secondary"?"<div class='control-muted'>Select Nursery &amp; Primary from the School menu.</div>":BALAD_PRIMARY_CLASSES.map(makeCard).join("");
   if(junior) junior.innerHTML=selectedSchool==="secondary"?BALAD_COLLEGE_JUNIOR.map(makeCard).join(""):"<div class='control-muted'>Select College from the School menu.</div>";
   if(senior) senior.innerHTML=selectedSchool==="secondary"?BALAD_COLLEGE_SENIOR.map(makeCard).join(""):"<div class='control-muted'>Select College from the School menu.</div>";
 };
@@ -8086,59 +8069,13 @@ if(createCmsAlbumButton){
 ========================================================= */
 let controlEditingStudent=null;
 
-function ensureControlStudentEditModal(){
-  if(document.getElementById("studentEditModal")) return;
-  const wrap=document.createElement("div");
-  wrap.className="modal-backdrop";
-  wrap.id="studentEditModal";
-  wrap.innerHTML=`
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="studentEditTitle">
-      <div class="modal-head">
-        <h2 id="studentEditTitle">Edit Student</h2>
-        <button class="modal-close" type="button" onclick="closeModal('studentEditModal')">×</button>
-      </div>
-      <div class="modal-body">
-        <input type="hidden" id="editStudentId">
-        <div class="form-grid">
-          <div class="field"><label>Student Name</label><input class="input" id="editStudentName"></div>
-          <div class="field"><label>Admission Number</label><input class="input" id="editStudentAdmission"></div>
-          <div class="field"><label>Class</label><select class="select" id="editStudentClass"></select></div>
-          <div class="field" id="editStudentDepartmentField"><label>Department</label>
-            <select class="select" id="editStudentDepartment">
-              <option value="">Select department</option>
-              <option value="Science">Science</option>
-              <option value="Arts">Arts</option>
-              <option value="Commercial">Commercial</option>
-            </select>
-          </div>
-          <div class="field" id="editStudentArmField"><label>Arm</label><select class="select" id="editStudentArm"><option value="">No arm</option></select></div>
-          <div class="field"><label>Gender</label><input class="input" id="editStudentGender"></div>
-          <div class="field"><label>Date of Birth</label><input class="input" id="editStudentDob" type="date"></div>
-          <div class="field"><label>Guardian Name</label><input class="input" id="editGuardianName"></div>
-          <div class="field"><label>Guardian Phone</label><input class="input" id="editGuardianPhone"></div>
-          <div class="field"><label>Guardian WhatsApp</label><input class="input" id="editGuardianWhatsapp"></div>
-          <div class="field"><label>Guardian Email</label><input class="input" id="editGuardianEmail" type="email"></div>
-          <div class="field"><label>Address</label><input class="input" id="editStudentAddress"></div>
-          <div class="field"><label>Result Access Code</label><input class="input" id="editResultAccessCode" readonly></div>
-        </div>
-        <p id="studentEditStatus" class="control-muted" role="status"></p>
-      </div>
-      <div class="modal-foot">
-        <button class="btn" type="button" onclick="closeModal('studentEditModal')">Cancel</button>
-        <button class="btn btn-primary" type="button" id="saveStudentEditBtn" onclick="saveStudentEdit()">Save Changes</button>
-      </div>
-    </div>`;
-  document.body.appendChild(wrap);
-}
-
-
 function populateControlEditClasses(selected){
   const el=document.getElementById("editStudentClass");
   if(!el)return;
   const school=controlEditingStudent?.school||selectedSchool;
   const classes=school==="secondary"
     ? [...BALAD_COLLEGE_JUNIOR,...BALAD_COLLEGE_SENIOR]
-    : PRIMARY_CLASSES;
+    : BALAD_PRIMARY_CLASSES;
   const wanted=canonStudentClass(selected||"");
   el.innerHTML='<option value="">Select class</option>'+
     classes.map(c=>`<option value="${esc(canonStudentClass(c))}">${esc(canonStudentClass(c))}</option>`).join("");
@@ -8172,7 +8109,6 @@ window.openStudentEditorById=function(id){
   window.openStudentEditor(student);
 };
 window.openStudentEditor=function(student){
-  ensureControlStudentEditModal();
   controlEditingStudent=student||null;
   if(!student?.studentId){toast("Student ID is missing.");return;}
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v==null?"":String(v)};

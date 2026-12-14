@@ -65,7 +65,7 @@ button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:point
 </div>
 <div id="departmentWrap" style="display:none">
 <label for="department">Department</label>
-<select id="department"><option value="">Choose department</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
+<select id="department"><option value="">Choose department</option><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
 </div>
 <div>
 <label for="subject">Registered Subject</label>
@@ -314,52 +314,44 @@ function canonClassName(value) {
   return raw;
 }
 
-const seniorDepartmentOptions = ["Science - Agricultural Science","Science - Food and Nutrition","Arts","Commercial"];
+const seniorDepartmentOptions = ["Science","Arts","Commercial","Science - Agricultural Science","Science - Food and Nutrition"];
 let subjectRegistersByDepartment = {};
 let loadedClassStudents = [];
 function normalizeDeptClient(student){
-  const primary=[student.department,student.stream].map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
-  if(/\bscience\b/.test(primary)) return "science";
-  if(/\barts?\b/.test(primary)) return "arts";
-  if(/\bcommercial\b|\bcommerce\b/.test(primary)) return "commercial";
-  const fallback=[student.subjectCombination,student.courseCombination].map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
-  if(/\bscience\b/.test(fallback)) return "science";
-  if(/\barts?\b/.test(fallback)) return "arts";
-  if(/\bcommercial\b|\bcommerce\b/.test(fallback)) return "commercial";
-  return fallback.replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+  const text=[student.department,student.stream,student.subjectCombination,student.scienceOption,student.departmentOption,student.courseCombination].map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
+  if(text.includes("agricultural")) return "science_agricultural_science";
+  if(text.includes("food and nutrition")||text.includes("food & nutrition")||text.includes("food-nutrition")) return "science_food_and_nutrition";
+  if(/\bscience\b/.test(text)) return "science";
+  if(/\barts?\b/.test(text)) return "arts";
+  if(/\bcommercial\b|\bcommerce\b/.test(text)) return "commercial";
+  return text.replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
 }
 function normalizeDeptChoice(value){
   const text=String(value||"").toLowerCase();
+  if(text.includes("agricultural")) return "science_agricultural_science";
+  if(text.includes("food")) return "science_food_and_nutrition";
   if(text.includes("science")) return "science";
   if(text.includes("arts")) return "arts";
-  if(text.includes("commercial")||text.includes("commerce")) return "commercial";
+  if(text.includes("commercial")) return "commercial";
   return text;
 }
-function studentElectiveSubjectClient(student){
-  const values=[student.electiveSubject,student.elective,student.selectedElective,student.subjectOption,student.scienceOption,student.departmentOption,student.subjectCombination,student.courseCombination]
-    .map(v=>String(v||"").trim()).filter(Boolean).join(" ").toLowerCase();
-  if(values.includes("agricultural")) return "agricultural science";
-  if(values.includes("food and nutrition")||values.includes("food & nutrition")||values.includes("food-nutrition")) return "food and nutrition";
-  if(values.includes("technical drawing")||/\btd\b/.test(values)) return "technical drawing";
-  return "";
-}
 function subjectsForStudent(student, selectedSubject){
+  const keyName=String(selectedSubject||"").trim().toLowerCase();
   const isSenior=/^SS\s*[123]/i.test(className.value);
-  const key=String(selectedSubject||"").trim().toLowerCase();
-  const electives=["agricultural science","food and nutrition","technical drawing"];
-  if(isSenior){
-    const selectedDept=normalizeDeptChoice(department.value);
-    const studentDept=normalizeDeptClient(student);
-    if(selectedDept && studentDept!==selectedDept) return false;
-  }
-  const selectedDept=isSenior?normalizeDeptChoice(department.value):"__class__";
-  const own=subjectRegistersByDepartment[selectedDept];
-  const fallback=subjectRegistersByDepartment["__class__"]||[];
-  const list=Array.isArray(own)&&own.length?own:fallback;
-  if(!list.some(x=>String(x).trim().toLowerCase()===key)) return false;
-  if(electives.includes(key)) return studentElectiveSubjectClient(student)===key;
-  // Subject registration is class/department-based, never an individual student register.
-  return true;
+  const classWide=subjectRegistersByDepartment["__class__"]||[];
+  if(!isSenior) return classWide.some(x=>String(x).trim().toLowerCase()===keyName);
+  const electives=["agricultural science","food and nutrition","technical drawing","td"];
+  const departmentKeys=["science_agricultural_science","science_food_and_nutrition","science","arts","commercial"];
+  const has=(key)=>(subjectRegistersByDepartment[key]||[]).some(x=>String(x).trim().toLowerCase()===keyName);
+  const hasScience=has("science")||has("science_agricultural_science")||has("science_food_and_nutrition");
+  const hasArts=has("arts"),hasCommercial=has("commercial");
+  const hasAnyDepartmentRegister=["science","arts","commercial","science_agricultural_science","science_food_and_nutrition"].some(key=>(subjectRegistersByDepartment[key]||[]).length>0);
+  if(electives.includes(keyName)) return hasScience||hasArts||hasCommercial||classWide.some(x=>String(x).trim().toLowerCase()===keyName);
+  if(hasScience&&hasArts&&hasCommercial) return true;
+  const studentKey=normalizeDeptClient(student);
+  const studentHas=studentKey==="science"||studentKey.startsWith("science_")?hasScience:studentKey==="arts"?hasArts:studentKey==="commercial"?hasCommercial:false;
+  const legacyClassWideOnly=!hasAnyDepartmentRegister&&classWide.some(x=>String(x).trim().toLowerCase()===keyName);
+  return studentHas||legacyClassWideOnly;
 }
 
 async function loadStudents() {
@@ -559,34 +551,28 @@ function applyTeacherAssignments() {
 
 async function loadSubjectRegister() {
   const cls=className.value, isSenior=/^SS\s*[123]/i.test(cls);
-  departmentWrap.style.display=isSenior?"block":"none";
+  departmentWrap.style.display="none"; // Department is not a result-entry filter.
   subjectRegistersByDepartment={};
   subject.innerHTML='<option value="">Loading registered subjects...</option>';
   if(!school.value||!cls||!term.value||!session.value){subject.innerHTML='<option value="">Choose class and term first</option>';return;}
-  if(isSenior&&!department.value){subject.innerHTML='<option value="">Choose department first</option>';body.innerHTML='<tr><td colspan="6">Choose the department to load its registered students and subjects.</td></tr>';count.textContent="0";return;}
   try{
     const schoolKey=school.value==="primary"?"primary":"college";
-    const selectedLabel=isSenior?department.value:"";
-    const [selectedData,classData]=await Promise.all([
-      isSenior?worker("get_class_subject_register",{school:schoolKey,className:cls,department:selectedLabel,term:term.value,session:session.value}):Promise.resolve(null),
-      worker("get_class_subject_register",{school:schoolKey,className:cls,department:"",term:term.value,session:session.value})
-    ]);
-    if(isSenior){
-      const key=normalizeDeptChoice(selectedLabel);
-      subjectRegistersByDepartment[key]=Array.isArray(selectedData?.register?.subjects)?selectedData.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
-    }
+    const requests=isSenior?seniorDepartmentOptions.map(async label=>{
+      const data=await worker("get_class_subject_register",{school:schoolKey,className:cls,department:label,term:term.value,session:session.value});
+      const key=normalizeDeptChoice(label);
+      subjectRegistersByDepartment[key]=Array.isArray(data.register?.subjects)?data.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
+    }):[];
+    const [classData]=await Promise.all([worker("get_class_subject_register",{school:schoolKey,className:cls,department:"",term:term.value,session:session.value}),...requests]);
     subjectRegistersByDepartment["__class__"]=Array.isArray(classData.register?.subjects)?classData.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
-    const own=isSenior?subjectRegistersByDepartment[normalizeDeptChoice(selectedLabel)]:[];
-    const subjects=own.length?own:subjectRegistersByDepartment["__class__"];
+    const union=new Map();
+    Object.values(subjectRegistersByDepartment).flat().forEach(name=>{const key=String(name).trim().toLowerCase();if(key&&key!=="other"&&!union.has(key))union.set(key,String(name).trim());});
+    const subjects=[...union.values()];
     const staff=getSession()||{},role=String(staff.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase(),assigned=(staff.assignedSubjects||[]).map(x=>String(x).trim().toLowerCase());
-    const isTeacher=["teacher","subject_teacher","class_teacher"].includes(role);
-    const allowed=isTeacher?subjects.filter(x=>assigned.includes(x.toLowerCase())):subjects;
+    const allowed=["teacher","subject_teacher"].includes(role)&&assigned.length?subjects.filter(x=>assigned.includes(x.toLowerCase())):subjects;
     subject.innerHTML='<option value="">Choose subject</option>';
     allowed.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
-    if(!isTeacher){const otherOption=document.createElement("option");otherOption.value="Other";otherOption.textContent="Other — type subject name";subject.appendChild(otherOption);}
-    if(!subjects.length)setStatus("No subject register is saved for this class and department for the selected term/session. Existing class-wide registers are also checked. Ask Control to restore or save the approved register.",true);
-    else if(isTeacher&&!allowed.length)setStatus("No subjects from this class register are assigned to your staff account. Ask Control to update your subject assignment.",true);
-    else setStatus(isSenior?"Department subject register loaded.":"Class subject register loaded.");
+    if(!subjects.length)setStatus("No subject register is saved for this class and term. Ask the Class Teacher or Control to save the register.",true);
+    else setStatus(isSenior?"Department subject registers loaded. All students will remain visible; only eligible students can receive scores.":"Class subject register loaded.");
     applyTeacherAssignments();updateCustomSubject();
   }catch(error){subject.innerHTML='<option value="">Subject register unavailable</option>';setStatus(error.message,true);}
 }
@@ -638,7 +624,7 @@ school.addEventListener(
 );
 
 className.addEventListener("change",async()=>{await loadSubjectRegister();render();});
-department.addEventListener("change",async()=>{await loadSubjectRegister();await loadStudents();render();});
+department.addEventListener("change",async()=>{await loadSubjectRegister();await loadStudents();});
 
 subject.addEventListener(
   "change",
@@ -688,11 +674,13 @@ saveButton.addEventListener(
 
     const eligibleRows = rows.filter(row => row.dataset.eligible !== "false");
     if (!eligibleRows.length) { setStatus("No students in this class are registered for this subject.",true); return; }
+    const isSeniorElective=/^SS\s*[123]/i.test(className.value) && ["agricultural science","food and nutrition","technical drawing","td"].includes(getSelectedSubject().trim().toLowerCase());
     for (const row of eligibleRows) {
       const caInput=row.querySelector(".ca");
       const examInput=row.querySelector(".exam");
+      if (!caInput.value.trim() && !examInput.value.trim() && isSeniorElective) continue;
       if (!caInput.value.trim() || !examInput.value.trim()) {
-        setStatus("Enter both CA and Exam scores for every student. Type 0 where a student scored zero.",true);
+        setStatus("Enter both CA and Exam scores for each student taking this elective. Leave both blank for students who did not choose it.",true);
         return;
       }
       const ca=Number(caInput.value);
@@ -710,21 +698,15 @@ saveButton.addEventListener(
       }
     }
 
-    const results =
-      eligibleRows.map(row => ({
-        studentId:
-          row.dataset.studentId,
-
-        ca:
-          Number(
-            row.querySelector(".ca").value || 0
-          ),
-
-        exam:
-          Number(
-            row.querySelector(".exam").value || 0
-          )
-      }));
+    const submittedRows = eligibleRows.filter(row =>
+      row.querySelector(".ca").value.trim() !== "" && row.querySelector(".exam").value.trim() !== ""
+    );
+    if (!submittedRows.length) { setStatus("Enter scores for at least one student before saving.",true); return; }
+    const results = submittedRows.map(row => ({
+      studentId: row.dataset.studentId,
+      ca: Number(row.querySelector(".ca").value),
+      exam: Number(row.querySelector(".exam").value)
+    }));
 
     saveButton.disabled = true;
     saveButton.textContent = "Saving...";
@@ -747,7 +729,7 @@ saveButton.addEventListener(
               className.value,
 
             department:
-              /^SS\s*[123]/i.test(className.value) ? department.value : "",
+              "",
 
             subject:
               getSelectedSubject(),

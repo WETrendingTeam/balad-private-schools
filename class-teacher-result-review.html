@@ -369,12 +369,12 @@ td.name,th.name{text-align:left}
 </section>
 <section class="card" id="subjectRegisterCard" style="margin-bottom:18px">
 <h2>Registered Subjects</h2>
-<p class="note">Senior subject registers are managed in Control. This page reads the saved register for the selected department; it does not create a separate teacher register.</p>
+<p class="note">The registered subject list determines the expected subject count and completion status. For SS classes, save a separate list for each department. Changing a list does not delete previously saved scores.</p>
 <div class="controls" style="grid-template-columns:1fr 2fr">
-<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
-<div><label for="registeredSubjects">Subjects (one subject per line)</label><textarea id="registeredSubjects" rows="7" readonly style="width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font:14px Arial;background:#f5f7f6"></textarea></div>
+<div id="departmentWrap" style="display:none"><label for="departmentSelect">Department</label><select id="departmentSelect"><option value="">All Departments — Full Class</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></div>
+<div><label for="registeredSubjects">Subjects (one subject per line)</label><textarea id="registeredSubjects" rows="7" style="width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font:14px Arial"></textarea></div>
 </div>
-<div class="actions" style="margin-top:10px"><button class="secondary" id="loadRegisterBtn" type="button">Refresh Register</button></div>
+<div class="actions" style="margin-top:10px"><button class="secondary" id="loadRegisterBtn" type="button">Load Register</button><button class="secondary" id="saveRegisterBtn" type="button">Save Subject Register</button></div>
 <div class="note" id="registerStatus" aria-live="polite"></div>
 </section>
 <section class="card" id="sharedResultSettings" style="margin-bottom:18px">
@@ -848,7 +848,7 @@ async function loadClassResults(){
         term,
         session,
         school:window.reviewSchool || "",
-        department:""
+        department:/^SS\s*[123]/i.test(className)?(document.getElementById("departmentSelect")?.value||""):""
       }
     );
 
@@ -1069,7 +1069,7 @@ document.getElementById("saveStudentAssessment")?.addEventListener("click",async
 document.getElementById("loadBtn")
   .addEventListener("click",async()=>{await loadClassResults();await loadSubjectRegister();});
 if(document.getElementById("loadRegisterBtn")) document.getElementById("loadRegisterBtn").addEventListener("click",loadSubjectRegister);
-if(document.getElementById("saveRegisterBtn")) document.getElementById("saveRegisterBtn")?.addEventListener("click",saveSubjectRegister);
+if(document.getElementById("saveRegisterBtn")) document.getElementById("saveRegisterBtn").addEventListener("click",saveSubjectRegister);
 if(document.getElementById("departmentSelect")) document.getElementById("departmentSelect").addEventListener("change",async()=>{await loadClassResults();await loadSubjectRegister();});
 if(document.getElementById("classSelect")) document.getElementById("classSelect").addEventListener("change",()=>{configureRegisterPanel();loadSubjectRegister();});
 

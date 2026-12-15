@@ -672,30 +672,38 @@ saveButton.addEventListener(
 
     const eligibleRows = rows.filter(row => row.dataset.eligible !== "false");
     if (!eligibleRows.length) { setStatus("No students in this class are registered for this subject.",true); return; }
-    for (const row of eligibleRows) {
-      const caInput=row.querySelector(".ca");
-      const examInput=row.querySelector(".exam");
-      if (!caInput.value.trim() || !examInput.value.trim()) {
-        setStatus("Enter both CA and Exam scores for every student. Type 0 where a student scored zero.",true);
-        return;
-      }
-      const ca=Number(caInput.value);
-      const exam=Number(examInput.value);
 
-      if (
-        ca < 0 || ca > 40 ||
-        exam < 0 || exam > 60
-      ) {
-        setStatus(
-          "Every CA must be 0–40 and every Exam must be 0–60.",
-          true
-        );
+    // Save only students with both CA and Exam entered. Completely blank rows are
+    // intentionally skipped so a teacher can submit one late-admitted student.
+    const rowsToSave = [];
+    for (const row of eligibleRows) {
+      const caInput = row.querySelector(".ca");
+      const examInput = row.querySelector(".exam");
+      const caText = caInput.value.trim();
+      const examText = examInput.value.trim();
+
+      if (!caText && !examText) continue;
+      if (!caText || !examText) {
+        setStatus("Complete both CA and Exam for each student you are submitting. Other blank students will be skipped.", true);
         return;
       }
+
+      const ca = Number(caText);
+      const exam = Number(examText);
+      if (!Number.isFinite(ca) || !Number.isFinite(exam) || ca < 0 || ca > 40 || exam < 0 || exam > 60) {
+        setStatus("Each submitted student's CA must be 0–40 and Exam must be 0–60.", true);
+        return;
+      }
+      rowsToSave.push(row);
+    }
+
+    if (!rowsToSave.length) {
+      setStatus("Enter CA and Exam for at least one student. Other blank students will be skipped.", true);
+      return;
     }
 
     const results =
-      eligibleRows.map(row => ({
+      rowsToSave.map(row => ({
         studentId:
           row.dataset.studentId,
 
@@ -762,7 +770,7 @@ saveButton.addEventListener(
         );
       } else {
         setStatus(
-          `${saved} result(s) saved successfully. Calculations and grades are now stored in the student result records.`
+          `${saved} result(s) saved successfully. Students with blank scores were skipped; their existing results were not changed.`
         );
       }
 

@@ -63,10 +63,7 @@ button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:point
 <option value="">Choose class</option>
 </select>
 </div>
-<div id="departmentWrap" style="display:none">
-<label for="department">Department</label>
-<select id="department"><option value="">Choose department</option><option value="Science - Agricultural Science">Science – Agricultural Science</option><option value="Science - Food and Nutrition">Science – Food and Nutrition</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select>
-</div>
+
 <div>
 <label for="subject">Registered Subject</label>
 <select id="subject">
@@ -145,8 +142,8 @@ const school = document.getElementById("school");
 const TEMP_ACCESS_MODE = "college_temporary_results";
 const className = document.getElementById("className");
 const subject = document.getElementById("subject");
-const department = document.getElementById("department");
-const departmentWrap = document.getElementById("departmentWrap");
+const department = {value:"", addEventListener(){}};
+const departmentWrap = {style:{display:"none"}};
 const session = document.getElementById("session");
 const term = document.getElementById("term");
 const customSubject = document.getElementById("customSubject");
@@ -177,7 +174,7 @@ const schoolData = {
   primary: {
     title: "BALAD NURSERY AND PRIMARY SCHOOLS",
     subtitle: "Primary grading: A++ / A+ / A / B / C / D / F",
-    classes: ["Playground","KG","Nursery 1","Nursery 2","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],},
+    classes: ["Pre-Nursery","Nursery 1","Nursery 2","KG","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5A","Basic 5B"],},
   junior: {
     title: "BALAD COMPREHENSIVE COLLEGE",
     subtitle: "Junior Secondary grading: A / B / C / D / E / F",
@@ -339,19 +336,8 @@ function isGeneralSubjectClient(subject){
   return new Set(["english","english language","mathematics","maths","further mathematics","civic education","digital technology","diction","diction in english","islamic religious studies","irs","arabic","economics","physical and health education","phe"]).has(key);
 }
 function subjectsForStudent(student, selectedSubject){
-  // Temporary result entry records scores for every student in the selected class.
-  // Department-based eligibility remains available only in the normal result page.
-  if (school.value !== "primary") return true;
-  const keyName=String(selectedSubject||"").trim().toLowerCase();
-  const allRegistered=Object.values(subjectRegistersByDepartment||{}).flat().map(x=>String(x||"").trim().toLowerCase());
-  if(isGeneralSubjectClient(selectedSubject)) return allRegistered.includes(keyName);
-  const isSenior=/^SS\s*[123]/i.test(className.value);
-  if(!isSenior) return (subjectRegistersByDepartment["__class__"]||[]).some(x=>String(x).toLowerCase()===keyName);
-  const key=normalizeDeptClient(student);
-  const own=subjectRegistersByDepartment[key];
-  const fallback=subjectRegistersByDepartment["__class__"]||[];
-  const list=Array.isArray(own)&&own.length?own:fallback;
-  return list.some(x=>String(x).toLowerCase()===keyName);
+  // All students in a class share the same subject list. Department is biodata only.
+  return true;
 }
 
 async function loadStudents() {
@@ -502,9 +488,7 @@ async function loadSubjectRegister() {
     const registers = Array.isArray(data.registers) ? data.registers : [];
     const union = new Map();
     for (const register of registers) {
-      const departmentKey = String(register.department || "").trim()
-        ? normalizeDeptChoice(register.department)
-        : "__class__";
+      const departmentKey = "__class__";
       const names = Array.isArray(register.subjects) ? register.subjects : [];
       subjectRegistersByDepartment[departmentKey] = names.filter(name => String(name).trim().toLowerCase() !== "other");
       for (const name of names) {

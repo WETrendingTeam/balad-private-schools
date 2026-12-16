@@ -369,7 +369,7 @@ async function loadStudents() {
 
   try {
     const data = await worker(
-      "list_students",
+      "list_result_entry_students",
       { school: "primary" === school.value ? "primary" : "college", className: className.value }
     );
 
@@ -483,78 +483,10 @@ function populateSchoolOptions() {
 }
 
 function applyTeacherAssignments() {
-  const session = getSession();
-
-  const role =
-    String(
-      session?.role ||
-      sessionStorage.getItem("baladStaffRole") ||
-      ""
-    ).toLowerCase();
-
-  // Assignment filters are deliberately not applied in this dedicated College-only page.
-  if (school.value !== "primary") return;
-
-  if (!["teacher","class_teacher"].includes(role)) {
-    return;
-  }
-
-  const assignedClasses =
-    Array.isArray(session?.assignedClasses)
-      ? session.assignedClasses.map(
-          x => String(x).trim().toLowerCase()
-        )
-      : [];
-
-  const assignedSubjects =
-    Array.isArray(session?.assignedSubjects)
-      ? session.assignedSubjects.map(
-          x => canonClassName(x).toLowerCase()
-        )
-      : [];
-
-  [...className.options].forEach(option => {
-    if (!option.value) return;
-
-    option.hidden =
-      assignedClasses.length > 0 &&
-      !assignedClasses.includes(
-        canonClassName(option.value).toLowerCase()
-      );
-  });
-
-  [...subject.options].forEach(option => {
-    if (!option.value) return;
-
-    option.hidden =
-      option.value !== "Other" &&
-      assignedSubjects.length > 0 &&
-      !assignedSubjects.includes(
-        option.value.trim().toLowerCase()
-      );
-  });
-
-  const visibleClass =
-    [...className.options].find(
-      option =>
-        option.value &&
-        !option.hidden
-    );
-
-  const visibleSubject =
-    [...subject.options].find(
-      option =>
-        option.value &&
-        !option.hidden
-    );
-
-  if (visibleClass && !className.value) {
-    className.value = visibleClass.value;
-  }
-
-  if (visibleSubject && !subject.value) {
-    subject.value = visibleSubject.value;
-  }
+  // Assignment restrictions are intentionally not applied on result entry this term.
+  // The Worker still requires a valid, active staff login and checks the saved class register.
+  [...className.options].forEach(option => { if (option.value) option.hidden = false; });
+  [...subject.options].forEach(option => { if (option.value) option.hidden = false; });
 }
 
 async function loadSubjectRegister() {
@@ -575,10 +507,8 @@ async function loadSubjectRegister() {
     const union=new Map();
     Object.values(subjectRegistersByDepartment).flat().forEach(name=>{const key=String(name).trim().toLowerCase();if(key&&key!=="other"&&!union.has(key))union.set(key,String(name).trim());});
     const subjects=[...union.values()];
-    const staff=getSession()||{},role=String(staff.role||sessionStorage.getItem("baladStaffRole")||"").toLowerCase(),assigned=(staff.assignedSubjects||[]).map(x=>String(x).trim().toLowerCase());
-    const allowed=["teacher","subject_teacher"].includes(role)&&assigned.length?subjects.filter(x=>assigned.includes(x.toLowerCase())):subjects;
     subject.innerHTML='<option value="">Choose subject</option>';
-    allowed.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
+    subjects.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
     if(!subjects.length)setStatus("No subject register is saved for this class and term. Ask the Class Teacher or Control to save the register.",true);
     else setStatus(isSenior?"Department subject registers loaded. All students will remain visible; only eligible students can receive scores.":"Class subject register loaded.");
     applyTeacherAssignments();updateCustomSubject();
@@ -766,8 +696,13 @@ saveButton.addEventListener(
         Number(data.failedCount || 0);
 
       if (failed) {
+        const details = (data.failed || []).slice(0, 5).map(item => {
+          const row = rows.find(r => r.dataset.studentId === String(item.studentId || ""));
+          const studentName = row?.querySelector(".name")?.textContent?.trim() || item.studentId || "Student";
+          return `${studentName}: ${item.error || "Could not save."}`;
+        });
         setStatus(
-          `${saved} result(s) saved. ${failed} row(s) could not be saved.`,
+          `${saved} result(s) saved. ${failed} row(s) could not be saved.${details.length ? " Details: " + details.join(" | ") : ""}`,
           true
         );
       } else {

@@ -733,7 +733,7 @@ async function loadAssignedClass(){
       session?.name||session?.staffName||sessionStorage.getItem("baladStaffName")||
       (role==="control"?"Control":"Class Teacher");
 
-    if(!["control","class_teacher"].includes(role)){
+    if(!["control","class_teacher","management"].includes(role)){
       throw new Error("This result review is available to Control, Management and Class Teachers.");
     }
 
@@ -758,7 +758,16 @@ async function loadAssignedClass(){
         const raw=sessionStorage.getItem("baladStaffAssignedClasses");
         if(raw){try{classes=JSON.parse(raw)}catch(e){}}
       }
-      window.reviewSchool=session?.school || requestedSchool || "";
+      // Recover the authenticated staff profile when the login session omitted assignments.
+      if(!classes.length){
+        const profileData=await worker("get_staff",{});
+        const own=(profileData.staff||[])[0]||{};
+        classes=Array.isArray(own.assignedClasses)?own.assignedClasses:[];
+        if(!classes.length && own.homeroom) classes=[own.homeroom];
+        window.reviewSchool=own.school || session?.school || requestedSchool || "";
+      } else {
+        window.reviewSchool=session?.school || requestedSchool || "";
+      }
       classes.forEach(item=>{
         const name=typeof item==="string"?item:(item.className||item.class||item.name||"");
         if(!name)return;

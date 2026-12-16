@@ -3708,7 +3708,7 @@ window.applyPrimary2026Setup=async function(){
  ];
 
  const setup=[
-  ["PRI001","Mrs Suleiman","Playground"],
+  ["PRI001","Mrs Suleiman","Pre-Nursery"],
   ["PRI002","Mrs AbdulSalam","KG"],
   ["PRI003","Mrs Abe","Nursery 1"],
   ["PRI004","Mrs Olaniyan","Nursery 2"],
@@ -8181,7 +8181,7 @@ window.resetControlResultCode=async function(){
 
 window.deleteControlStudent=async function(id){
   if(!id)return;
-  if(!confirm("Delete this student permanently? This cannot be undone."))return;
+  if(!confirm("Remove this duplicate student from active lists? Historical results will be preserved."))return;
   try{
     await worker("delete_student",{studentId:id});
     toast("Student deleted.");

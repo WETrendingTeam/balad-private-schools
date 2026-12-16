@@ -369,7 +369,7 @@ td.name,th.name{text-align:left}
 </section>
 <section class="card" id="subjectRegisterCard" style="margin-bottom:18px">
 <h2>Registered Subjects</h2>
-<p class="note">The shared class subject list determines the expected subject count and completion status. Science, Arts and Commercial use the same list. Department is not used to restrict students or subjects.</p>
+<p class="note">The class register is the full subject catalogue. Open each student to select only the subjects that student actually offers. Unselected catalogue subjects do not count as missing or zero. Department is not used to restrict students or subjects.</p>
 <div class="controls" style="grid-template-columns:1fr 2fr">
 
 <div><label for="registeredSubjects">Subjects (one subject per line)</label><textarea id="registeredSubjects" rows="7" style="width:100%;padding:11px;border:1px solid #b9c5c0;border-radius:7px;font:14px Arial"></textarea></div>
@@ -382,6 +382,7 @@ td.name,th.name{text-align:left}
 <p class="note">The Head Teacher's comment is shared across this class. The Principal's comment, Principal's name and next-term/resumption date are shared across the school for the selected term and session.</p>
 <div class="detail-grid">
 <div class="detail" style="grid-column:1/-1"><label for="headTeacherCommentInput">Head Teacher's Comment — this class</label><textarea id="headTeacherCommentInput" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail"><label for="headTeacherNameInput">Head Teacher's Name</label><input id="headTeacherNameInput" type="text" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
 <div class="detail" style="grid-column:1/-1"><label for="principalCommentInput">Principal's Comment — whole school</label><textarea id="principalCommentInput" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
 <div class="detail"><label for="principalNameInput">Principal's Name</label><input id="principalNameInput" type="text" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
 <div class="detail"><label for="nextTermInput">Next Term Begins</label><input id="nextTermInput" type="text" placeholder="e.g. 12 January 2027" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
@@ -445,8 +446,9 @@ td.name,th.name{text-align:left}
 </div>
 <div class="detail-grid" style="margin:12px 0">
 <div class="detail" style="grid-column:1/-1"><label for="studentTeacherRemark">Class Teacher's Remark (individual student)</label><textarea id="studentTeacherRemark" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
-<div class="detail"><label for="studentAffective">Affective Areas</label><textarea id="studentAffective" rows="3" placeholder="One per line, e.g. Punctuality: A" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
-<div class="detail"><label for="studentPsychomotor">Psychomotor Skills</label><textarea id="studentPsychomotor" rows="3" placeholder="One per line, e.g. Handwriting: B" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail" style="grid-column:1/-1"><label>Subjects Offered by This Student (select only the student's actual subjects)</label><div id="studentOfferedSubjects" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;padding:9px;border:1px solid #d8d2c4;border-radius:6px;max-height:180px;overflow:auto"></div><small>These selections determine this student's expected subject count and average. The full class catalogue remains unchanged.</small></div>
+<div class="detail"><label>Affective Domain</label><div id="studentAffective" style="display:grid;gap:6px"></div></div>
+<div class="detail"><label id="studentPsychomotorLabel">Psychomotor Domain</label><div id="studentPsychomotor" style="display:grid;gap:6px"></div></div>
 <div class="detail"><label for="studentSchoolDays">Days School Opened</label><input id="studentSchoolDays" type="number" min="0" max="366" inputmode="numeric" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
 <div class="detail"><label for="studentPresentDays">Days Present</label><input id="studentPresentDays" type="number" min="0" max="366" inputmode="numeric" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
 <div class="detail"><label for="studentAbsentDays">Days Absent</label><input id="studentAbsentDays" type="number" min="0" max="366" inputmode="numeric" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
@@ -853,6 +855,7 @@ async function loadClassResults(){
     currentPayload=data;
     const shared=data.settings||{};
     document.getElementById("headTeacherCommentInput").value=shared.headTeacherComment||"";
+    document.getElementById("headTeacherNameInput").value=shared.headTeacherName||"";
     document.getElementById("principalCommentInput").value=shared.principalComment||"";
     document.getElementById("principalNameInput").value=shared.principalName||"";
     document.getElementById("nextTermInput").value=shared.nextTerm||"";
@@ -906,9 +909,21 @@ function openStudent(student){
   if(!student) return;
   currentAssessmentStudent=student;
   document.getElementById("studentTeacherRemark").value=student.teacherRemark||student.classTeacherRemark||"";
-  const toText=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:JSON.stringify(x)).join("\n"):typeof value==="object"&&value?JSON.stringify(value,null,2):String(value||"");
-  document.getElementById("studentAffective").value=toText(student.affective||student.affectiveAreas||student.affectiveSkills);
-  document.getElementById("studentPsychomotor").value=toText(student.psychomotor||student.psychomotorSkills);
+  const isPrimary = !/^(JSS|SS)/i.test(student.className || currentClass || "");
+  const affectiveItems = isPrimary
+    ? ["Punctuality","Attendance","Neatness","Honesty","Obedience","Respect","Cooperation","Self-control","Responsibility","Attentiveness","Perseverance","Confidence"]
+    : ["Punctuality","Attendance","Self-discipline","Honesty","Respect","Cooperation"];
+  const skillItems = isPrimary
+    ? ["Handwriting","Drawing and colouring","Reading aloud","Oral expression","Counting and number recognition","Sports and physical activities","Hand-eye coordination","Participation in classroom activities","Creative expression","Practical activities"]
+    : ["Handwriting","Sports","Practical skills","Teamwork","Oral communication"];
+  const oldRatings = value => { if(Array.isArray(value)) return Object.fromEntries(value.map(x=>typeof x==="string"?x.split(/:\s*/):[x.name||x.skill||x.area||"",x.rating||x.score||x.level||""]).filter(x=>x[0])); if(value&&typeof value==="object") return value; const out={}; String(value||"").split(/\n|,/).forEach(x=>{const m=x.split(/:\s*/);if(m[0])out[m[0]]=m[1]||""}); return out; };
+  const renderRatings=(id,items,saved)=>{const box=document.getElementById(id);const values=oldRatings(saved);box.innerHTML=items.map((name,i)=>`<label style="display:flex;align-items:center;gap:6px;font-size:12px"><span style="flex:1">${escapeHtml(name)}</span><select data-assessment-item="${escapeHtml(name)}" style="max-width:115px;padding:5px;border:1px solid #d8d2c4;border-radius:5px"><option value="">Not assessed</option>${["Excellent","Good","Fair","Poor"].map(v=>`<option ${String(values[name]||"")===v?"selected":""}>${v}</option>`).join("")}</select></label>`).join("");};
+  renderRatings("studentAffective",affectiveItems,student.affective||student.affectiveAreas||student.affectiveSkills);
+  renderRatings("studentPsychomotor",skillItems,student.psychomotor||student.psychomotorSkills);
+  document.getElementById("studentPsychomotorLabel").textContent=isPrimary?"Practical and Creative Skills":"Psychomotor Domain";
+  const catalogue=Array.isArray(student.classCatalogueSubjects)&&student.classCatalogueSubjects.length?student.classCatalogueSubjects:(Array.isArray(currentPayload?.classSubjects)?currentPayload.classSubjects:[]);
+  const offered=Array.isArray(student.registeredSubjects)?student.registeredSubjects:[];
+  document.getElementById("studentOfferedSubjects").innerHTML=catalogue.map(name=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" data-offered-subject="${escapeHtml(name)}" ${offered.some(x=>String(x).toLowerCase()===String(name).toLowerCase())?"checked":""}>${escapeHtml(name)}</label>`).join("") || "<small>Class subject catalogue unavailable. Save the class subject register first.</small>";
   document.getElementById("studentSchoolDays").value=student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"";
   document.getElementById("studentPresentDays").value=student.presentDays??student.daysPresent??student.timesPresent??"";
   document.getElementById("studentAbsentDays").value=student.absentDays??student.daysAbsent??student.timesAbsent??"";
@@ -1050,6 +1065,7 @@ document.getElementById("saveSharedSettings")?.addEventListener("click",async()=
       className:currentClass,term:currentTerm,session:currentSession,school:window.reviewSchool||"",
       settings:{
         headTeacherComment:document.getElementById("headTeacherCommentInput").value.trim(),
+        headTeacherName:document.getElementById("headTeacherNameInput").value.trim(),
         principalComment:document.getElementById("principalCommentInput").value.trim(),
         principalName:document.getElementById("principalNameInput").value.trim(),
         nextTerm:document.getElementById("nextTermInput").value.trim(),
@@ -1069,11 +1085,12 @@ document.getElementById("saveStudentAssessment")?.addEventListener("click",async
   button.disabled=true; status.textContent="Saving...";
   try{
     const data=await worker("save_student_result_assessment",{
-      studentId:currentAssessmentStudent.id||currentAssessmentStudent.studentDocId||currentAssessmentStudent.studentId,
+      studentId:currentAssessmentStudent.studentDocId||currentAssessmentStudent.id||currentAssessmentStudent.studentId,
       assessment:{
         teacherRemark:document.getElementById("studentTeacherRemark").value.trim(),
-        affective:document.getElementById("studentAffective").value.trim(),
-        psychomotor:document.getElementById("studentPsychomotor").value.trim(),
+        affective:Object.fromEntries([...document.querySelectorAll("#studentAffective select[data-assessment-item]")].filter(x=>x.value).map(x=>[x.dataset.assessmentItem,x.value])),
+        psychomotor:Object.fromEntries([...document.querySelectorAll("#studentPsychomotor select[data-assessment-item]")].filter(x=>x.value).map(x=>[x.dataset.assessmentItem,x.value])),
+        registeredSubjects:[...document.querySelectorAll("#studentOfferedSubjects input[data-offered-subject]:checked")].map(x=>x.dataset.offeredSubject),
         schoolDays:document.getElementById("studentSchoolDays").value,
         presentDays:document.getElementById("studentPresentDays").value,
         absentDays:document.getElementById("studentAbsentDays").value

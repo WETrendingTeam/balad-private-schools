@@ -282,21 +282,16 @@ function grade(total, section) {
     return "F";
   }
 
-  if (section === "junior") {
-    if (total >= 70) return "A";
-    if (total >= 60) return "B";
-    if (total >= 50) return "C";
-    if (total >= 40) return "D";
-    if (total >= 30) return "E";
-    return "F";
-  }
-
-  if (total >= 75) return "A";
-  if (total >= 65) return "B";
-  if (total >= 55) return "C";
-  if (total >= 45) return "D";
-  if (total >= 40) return "E";
-  return "F";
+  // College grading (JSS and SS): WAEC nine-grade scale.
+  if (total >= 75) return "A1";
+  if (total >= 70) return "B2";
+  if (total >= 65) return "B3";
+  if (total >= 60) return "C4";
+  if (total >= 55) return "C5";
+  if (total >= 50) return "C6";
+  if (total >= 45) return "D7";
+  if (total >= 40) return "E8";
+  return "F9";
 }
 
 function setStatus(message, error = false) {
@@ -483,29 +478,53 @@ function applyTeacherAssignments() {
 }
 
 async function loadSubjectRegister() {
-  const cls=className.value, isSenior=/^SS\s*[123]/i.test(cls);
-  departmentWrap.style.display="none"; // Department is not a result-entry filter.
-  subjectRegistersByDepartment={};
-  subject.innerHTML='<option value="">Loading registered subjects...</option>';
-  if(!school.value||!cls||!term.value||!session.value){subject.innerHTML='<option value="">Choose class and term first</option>';return;}
-  try{
-    const schoolKey=school.value==="primary"?"primary":"college";
-    const requests=isSenior?seniorDepartmentOptions.map(async label=>{
-      const data=await worker("get_class_subject_register",{school:schoolKey,className:cls,department:label,term:term.value,session:session.value});
-      const key=normalizeDeptChoice(label);
-      subjectRegistersByDepartment[key]=Array.isArray(data.register?.subjects)?data.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
-    }):[];
-    const [classData]=await Promise.all([worker("get_class_subject_register",{school:schoolKey,className:cls,department:"",term:term.value,session:session.value}),...requests]);
-    subjectRegistersByDepartment["__class__"]=Array.isArray(classData.register?.subjects)?classData.register.subjects.filter(x=>String(x).trim().toLowerCase()!=="other"):[];
-    const union=new Map();
-    Object.values(subjectRegistersByDepartment).flat().forEach(name=>{const key=String(name).trim().toLowerCase();if(key&&key!=="other"&&!union.has(key))union.set(key,String(name).trim());});
-    const subjects=[...union.values()];
-    subject.innerHTML='<option value="">Choose subject</option>';
-    subjects.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;subject.appendChild(option);});
-    if(!subjects.length)setStatus("No subject register is saved for this class and term. Ask the Class Teacher or Control to save the register.",true);
-    else setStatus(isSenior?"Department subject registers loaded. All students will remain visible; only eligible students can receive scores.":"Class subject register loaded.");
-    applyTeacherAssignments();updateCustomSubject();
-  }catch(error){subject.innerHTML='<option value="">Subject register unavailable</option>';setStatus(error.message,true);}
+  const cls = className.value;
+  const isSenior = /^SS\s*[123]/i.test(cls);
+  departmentWrap.style.display = "none"; // Senior department is stored on each student; no selection is required here.
+  subjectRegistersByDepartment = {};
+  subject.innerHTML = '<option value="">Loading registered subjects...</option>';
+  if (!school.value || !cls || !term.value || !session.value) {
+    subject.innerHTML = '<option value="">Choose class and term first</option>';
+    return;
+  }
+  try {
+    const schoolKey = school.value === "primary" ? "primary" : "college";
+    const data = await worker("get_class_subject_registers_for_entry", {
+      school: schoolKey, className: cls, term: term.value, session: session.value
+    });
+    const registers = Array.isArray(data.registers) ? data.registers : [];
+    const union = new Map();
+    for (const register of registers) {
+      const departmentKey = String(register.department || "").trim()
+        ? normalizeDeptChoice(register.department)
+        : "__class__";
+      const names = Array.isArray(register.subjects) ? register.subjects : [];
+      subjectRegistersByDepartment[departmentKey] = names.filter(name => String(name).trim().toLowerCase() !== "other");
+      for (const name of names) {
+        const clean = String(name || "").trim();
+        const key = clean.toLowerCase();
+        if (clean && key !== "other" && !union.has(key)) union.set(key, clean);
+      }
+    }
+    const subjects = [...union.values()].sort((a,b) => a.localeCompare(b));
+    subject.innerHTML = '<option value="">Choose subject</option>';
+    subjects.forEach(name => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      subject.appendChild(option);
+    });
+    if (!subjects.length) {
+      setStatus("No saved subject registers were found for this class, term and session. Ask Control to check the class subject registers.", true);
+    } else {
+      setStatus(`${subjects.length} registered subject(s) loaded from ${registers.length} saved register(s).`);
+    }
+    applyTeacherAssignments();
+    updateCustomSubject();
+  } catch (error) {
+    subject.innerHTML = '<option value="">Subject register unavailable</option>';
+    setStatus(error.message, true);
+  }
 }
 
 function render() {

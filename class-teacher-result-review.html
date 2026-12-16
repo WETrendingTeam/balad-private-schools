@@ -447,6 +447,9 @@ td.name,th.name{text-align:left}
 <div class="detail" style="grid-column:1/-1"><label for="studentTeacherRemark">Class Teacher's Remark (individual student)</label><textarea id="studentTeacherRemark" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
 <div class="detail"><label for="studentAffective">Affective Areas</label><textarea id="studentAffective" rows="3" placeholder="One per line, e.g. Punctuality: A" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
 <div class="detail"><label for="studentPsychomotor">Psychomotor Skills</label><textarea id="studentPsychomotor" rows="3" placeholder="One per line, e.g. Handwriting: B" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail"><label for="studentSchoolDays">Days School Opened</label><input id="studentSchoolDays" type="number" min="0" max="366" inputmode="numeric" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
+<div class="detail"><label for="studentPresentDays">Days Present</label><input id="studentPresentDays" type="number" min="0" max="366" inputmode="numeric" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
+<div class="detail"><label for="studentAbsentDays">Days Absent</label><input id="studentAbsentDays" type="number" min="0" max="366" inputmode="numeric" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></div>
 <div style="grid-column:1/-1;text-align:right"><button class="secondary" id="saveStudentAssessment" type="button">Save Student Assessment</button><span id="assessmentStatus" class="note" aria-live="polite"></span></div>
 </div>
 <div class="table-wrap">
@@ -466,15 +469,29 @@ td.name,th.name{text-align:left}
 </div>
 </div>
 </div>
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
+const reviewFirebaseConfig = {
+  apiKey: "AIzaSyCLU7CdFlCrLxGzRo0Z0PQOQ-6Y91ccj-M",
+  authDomain: "projectb-wetrending-space.firebaseapp.com",
+  projectId: "projectb-wetrending-space",
+  storageBucket: "projectb-wetrending-space.firebasestorage.app",
+  messagingSenderId: "106348539335",
+  appId: "1:106348539335:web:50ec676ce6d424a82c3de2"
+};
+const reviewApp = initializeApp(reviewFirebaseConfig);
+const reviewAuth = getAuth(reviewApp);
+const reviewAuthUserPromise = new Promise(resolve => onAuthStateChanged(reviewAuth, resolve, () => resolve(null)));
+
 const API_URL =
   "https://balad-staff-auth.6s9257wftb.workers.dev";
 
 /*
   IMPORTANT:
   This page intentionally does not create a second login system.
-  It reads the existing staff session and sends the existing access
-  token to the Worker.
+  It reuses the persisted Firebase Auth session and obtains a fresh
+  ID token for each Worker request.
 
   The Worker actions used here are the dedicated review actions:
     get_class_teacher_result_review
@@ -485,6 +502,16 @@ const API_URL =
 */
 
 function getSession(){
+  // Control login stores a verified marker and relies on Firebase Auth persistence.
+  // Prioritise it so a stale teacher session object cannot shadow the Control login.
+  if(sessionStorage.getItem("baladControlVerified") === "true"){
+    return {
+      role: sessionStorage.getItem("baladStaffRole") || "control",
+      name: sessionStorage.getItem("baladStaffName") || "Control",
+      loginCode: sessionStorage.getItem("baladControlLoginCode") || "CONTROL001",
+      assignedClasses: []
+    };
+  }
   const keys = [
     "staffSession",
     "staffAuth",
@@ -521,17 +548,6 @@ function getSession(){
   return null;
 }
 
-function getToken(session){
-  if(!session) return "";
-  return (
-    session.accessToken ||
-    session.idToken ||
-    session.token ||
-    session.id_token ||
-    ""
-  );
-}
-
 function setStatus(message,error=false){
   const box=document.getElementById("status");
   box.textContent=message;
@@ -539,38 +555,19 @@ function setStatus(message,error=false){
 }
 
 async function worker(action,payload={}){
-  const session=getSession();
-  const token=getToken(session);
-
-  const body={
-    action,
-    ...payload
-  };
-
-  const headers={
-    "Content-Type":"application/json"
-  };
-
-  if(token){
-    headers.Authorization="Bearer "+token;
-  }
-
+  const user = reviewAuth.currentUser || await reviewAuthUserPromise;
+  if(!user) throw new Error("Your Firebase login session could not be found. Return to Control login, sign in again, then reopen this page.");
+  const token = await user.getIdToken(true);
+  const body={ action, ...payload };
   const response=await fetch(API_URL + "/staff-admin",{
     method:"POST",
-    headers,
+    headers:{ "Content-Type":"application/json", "Authorization":"Bearer "+token },
     body:JSON.stringify(body)
   });
-
   const data=await response.json().catch(()=>({}));
-
   if(!response.ok || !data.success){
-    throw new Error(
-      data.error ||
-      data.message ||
-      "The result server could not complete this request."
-    );
+    throw new Error(data.error || data.message || `The result server could not complete this request (${response.status}).`);
   }
-
   return data;
 }
 
@@ -897,6 +894,13 @@ async function loadClassResults(){
   }
 }
 
+function collegeGrade(total){
+  const n=Number(total||0);
+  if(n>=75)return "A1"; if(n>=70)return "B2"; if(n>=65)return "B3";
+  if(n>=60)return "C4"; if(n>=55)return "C5"; if(n>=50)return "C6";
+  if(n>=45)return "D7"; if(n>=40)return "E8"; return "F9";
+}
+
 function openStudent(student){
   if(!student) return;
   currentAssessmentStudent=student;
@@ -904,8 +908,19 @@ function openStudent(student){
   const toText=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:JSON.stringify(x)).join("\n"):typeof value==="object"&&value?JSON.stringify(value,null,2):String(value||"");
   document.getElementById("studentAffective").value=toText(student.affective||student.affectiveAreas||student.affectiveSkills);
   document.getElementById("studentPsychomotor").value=toText(student.psychomotor||student.psychomotorSkills);
+  document.getElementById("studentSchoolDays").value=student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"";
+  document.getElementById("studentPresentDays").value=student.presentDays??student.daysPresent??student.timesPresent??"";
+  document.getElementById("studentAbsentDays").value=student.absentDays??student.daysAbsent??student.timesAbsent??"";
   document.getElementById("assessmentStatus").textContent="";
-  const rows=subjectRows(student);
+  const savedRows=subjectRows(student);
+  const savedMap=new Map(savedRows.map(item=>[String(item.subject||"").trim().toLowerCase(),item]));
+  const registered=Array.isArray(student.registeredSubjects)?student.registeredSubjects:[];
+  const rows=registered.map(subject=>{
+    const key=String(subject||"").trim().toLowerCase();
+    const found=savedMap.get(key);
+    savedMap.delete(key);
+    return found || {subject,ca:null,exam:null,total:null,grade:"",remark:"",pending:true};
+  }).concat([...savedMap.values()]);
 
   document.getElementById("modalStudentName").textContent=
     student.studentName || student.name || "Student Result";
@@ -950,7 +965,7 @@ function openStudent(student){
         <td>${escapeHtml(item.ca ?? "—")}</td>
         <td>${escapeHtml(item.exam ?? "—")}</td>
         <td>${Number.isNaN(total) ? "—" : total}</td>
-        <td>${escapeHtml(item.grade || "Auto")}</td>
+        <td>${escapeHtml((/^JSS|^SS/i.test(student.className||currentClass||"") && complete) ? collegeGrade(total) : (item.grade || "Auto"))}</td>
         <td class="${complete ? "good" : "warn"}">
           ${complete ? "Complete" : "Missing Score"}
         </td>
@@ -1057,7 +1072,10 @@ document.getElementById("saveStudentAssessment")?.addEventListener("click",async
       assessment:{
         teacherRemark:document.getElementById("studentTeacherRemark").value.trim(),
         affective:document.getElementById("studentAffective").value.trim(),
-        psychomotor:document.getElementById("studentPsychomotor").value.trim()
+        psychomotor:document.getElementById("studentPsychomotor").value.trim(),
+        schoolDays:document.getElementById("studentSchoolDays").value,
+        presentDays:document.getElementById("studentPresentDays").value,
+        absentDays:document.getElementById("studentAbsentDays").value
       }
     });
     Object.assign(currentAssessmentStudent,data.assessment||{});
@@ -1103,16 +1121,15 @@ document.getElementById("previewBtn")
   });
 
 (async function start(){
+  await reviewAuthUserPromise;
   const session=getSession();
-
-  if(!session || !getToken(session)){
+  if(!session || !reviewAuth.currentUser){
     setStatus(
       "Please sign in through the existing staff login before opening Class Teacher Result Review.",
       true
     );
     return;
   }
-
   await loadAssignedClass();
 })();
 </script>

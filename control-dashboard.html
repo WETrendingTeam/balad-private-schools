@@ -8104,7 +8104,7 @@ function refreshControlEditPlacement(){
   }else if(/^SS [123]$/i.test(cls)){
     arm.closest(".field").style.display="none";
     dept.closest(".field").style.display="";
-    dept.value=controlEditingStudent?.department||"";
+    dept.value=controlEditingStudent?.department||controlEditingStudent?.stream||"";
   }else{
     arm.closest(".field").style.display="none";
     dept.closest(".field").style.display="none";
@@ -8162,7 +8162,7 @@ window.saveStudentEdit=async function(){
       address:val("editStudentAddress"),
       school,
       arm:"",
-      department:(isControlCollegeSchool(school)&&/^SS\s*[123]$/i.test(cls))?(val("editStudentDepartment")||controlEditingStudent?.department||""):""
+      department:(isControlCollegeSchool(school)&&/^SS\s*[123]$/i.test(cls))?String(val("editStudentDepartment")||controlEditingStudent?.department||controlEditingStudent?.stream||"").trim():""
     };
     await worker("update_student",{studentId:id,updates});
     toast("Student updated successfully.");

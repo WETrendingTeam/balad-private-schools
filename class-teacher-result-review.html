@@ -1165,7 +1165,7 @@ document.getElementById("previewBtn")
       const previewPayload={students:currentStudents, className:currentClass, term:currentTerm, session:currentSession,
         school:window.reviewSchool||"", settings:currentPayload?.settings||{}};
       sessionStorage.setItem("classResultPreview",JSON.stringify(previewPayload));
-      window.location.href="class-result-preview.html";
+      window.location.href="class-result-preview.html?v=20261217-2";
     } catch(error) {
       setStatus("Unable to prepare preview: "+(error?.message||"browser storage error"),true);
     }

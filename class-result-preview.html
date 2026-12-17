@@ -24,7 +24,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
 .summary{display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;margin-top:8px;border:1px solid #999}
 .summary-item{min-height:55px;padding:8px;border-right:1px solid #999;text-align:center}.summary-item:last-child{border-right:0}
 .summary-label{color:#075c43;font-size:9px;font-weight:800;margin-bottom:6px}.summary-value{font-size:14px;font-weight:800}
-.signature{width:48%;margin:34px auto 0;text-align:center;page-break-inside:avoid}.signature-line{border-top:1px solid #333;width:75%;margin:0 auto 5px}.signature-name{font-weight:bold;font-size:11px;text-transform:uppercase}.signature-role{font-size:9px;margin-top:3px;font-weight:bold;color:#075c43}.footer{border-top:1px solid #777;text-align:center;color:#075c43;font-size:9px;margin-top:16px;padding-top:7px}
+.grade-reference{margin-top:7px;padding:5px 7px;border:1px solid #bbb;font-size:7px;color:#555;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.signature{width:48%;margin:34px auto 0;text-align:center;page-break-inside:avoid}.signature-line{border-top:1px solid #333;width:75%;margin:0 auto 5px}.signature-name{font-weight:bold;font-size:11px;text-transform:uppercase}.signature-role{font-size:9px;margin-top:3px;font-weight:bold;color:#075c43}.footer{border-top:1px solid #777;text-align:center;color:#075c43;font-size:9px;margin-top:16px;padding-top:7px}
 .empty{padding:50px;text-align:center}
 @media(max-width:800px){.sheet{width:100%;margin:0;padding:15px}.header{grid-template-columns:70px 1fr 65px}.logo{width:65px;height:65px}.passport{width:55px;height:70px}.school h1{font-size:17px}}
 @media print{body{background:#fff}.toolbar{display:none}.sheet{margin:0}}
@@ -79,7 +79,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
     </section>
     <div class="section">COGNITIVE — ACADEMIC PERFORMANCE</div>
     <table>
-      <thead><tr><th>S/N</th><th>SUBJECT</th><th>CA 40</th><th>EXAM 60</th><th>TOTAL 100</th><th>GRADE</th><th>REMARK</th></tr></thead>
+      <thead><tr><th>SUBJECT</th><th>CA 40</th><th>EXAM 60</th><th>TOTAL 100</th><th>GRADE</th><th>REMARK</th></tr></thead>
       <tbody id="resultsBody"></tbody>
     </table>
     <div class="summary">
@@ -92,11 +92,11 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div><b>AFFECTIVE DOMAIN:</b> <span id="affectiveAssessment">—</span></div>
       <div><b id="psychomotorHeading">PSYCHOMOTOR DOMAIN:</b> <span id="psychomotorAssessment">—</span></div>
     </div>
-    <div class="section">TEACHER'S COMMENTS</div>
+    <div class="grade-reference"><b>GRADE REFERENCE:</b> A1 75–100 · B2 70–74 · B3 65–69 · C4 60–64 · C5 55–59 · C6 50–54 · D7 45–49 · E8 40–44 · F9 0–39</div>
+    <div class="section">COMMENTS</div>
     <div class="info">
       <div><b>CLASS TEACHER'S REMARK:</b> <span id="teacherRemark">—</span></div>
       <div id="schoolLeaderCommentRow"><b>PRINCIPAL'S COMMENT:</b> <span id="schoolLeaderComment">—</span></div>
-      <div id="schoolLeaderNameRow"><b>PRINCIPAL:</b> <span id="schoolLeaderName">—</span></div>
     </div>
     <div class="signature-block" id="principalSignatureBlock">
       <div class="signature-inner">
@@ -109,34 +109,13 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
   </div>
 </main>
 <script>
+const raw=sessionStorage.getItem("classResultPreview");
 let payload=null;
-let students=[];
+try{payload=raw?JSON.parse(raw):null}catch(e){payload=null}
+const students=Array.isArray(payload?.students)?payload.students:[];
 const select=document.getElementById("studentSelect");
 const result=document.getElementById("result");
 const empty=document.getElementById("empty");
-function readBaladPreviewDatabase(){
- return new Promise((resolve,reject)=>{
-  if(!window.indexedDB){resolve(null);return;}
-  const request=indexedDB.open("balad-result-preview",1);
-  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("payloads"))db.createObjectStore("payloads");};
-  request.onerror=()=>reject(request.error);
-  request.onsuccess=()=>{
-   const db=request.result;const tx=db.transaction("payloads","readonly");
-   const get=tx.objectStore("payloads").get("current");
-   get.onsuccess=()=>{const value=get.result||null;db.close();resolve(value);};
-   get.onerror=()=>{db.close();reject(get.error);};
-  };
- });
-}
-async function loadPreviewPayload(){
- try{payload=await readBaladPreviewDatabase();}catch(e){payload=null;}
- if(!payload){const raw=sessionStorage.getItem("classResultPreview");try{payload=raw?JSON.parse(raw):null;}catch(e){payload=null;}}
- students=Array.isArray(payload?.students)?payload.students:[];
- if(!students.length){empty.textContent="No class result preview is available. Return to Result Review, load the class and select Preview Result again.";select.style.display="none";return;}
- empty.style.display="none";result.style.display="block";
- students.forEach((student,index)=>{const option=document.createElement("option");option.value=index;option.textContent=student.studentName||student.name||("Student "+(index+1));select.appendChild(option);});
- select.addEventListener("change",render);render();
-}
 
 function esc(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;")}
 function collegeGrade(total){
@@ -163,8 +142,8 @@ function render(){
    const saved=savedMap.get(key); savedMap.delete(key);
    return saved||{subject,ca:null,exam:null,total:null,grade:"",remark:"",pending:true};
  }).concat([...savedMap.values()]):savedResults);
- const className=student.className||payload?.className||"";
- const section=student.section||savedResults[0]?.section || (/^JSS/i.test(className)?"junior":/^SS/i.test(className)?"senior":"primary");
+ const classLabel=String(student.className||payload.className||"");
+ const section=/^JSS\s*[123]/i.test(classLabel)?"junior":/^SS\s*[123]/i.test(classLabel)?"senior":(student.section||savedResults[0]?.section||"primary");
  const primary=section==="primary";
  const school=primary?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE";
  document.getElementById("schoolName").textContent=school;
@@ -176,7 +155,7 @@ function render(){
  document.getElementById("session").textContent=results[0]?.session||payload.session||"—";
  document.getElementById("term").textContent=({first:"FIRST TERM",second:"SECOND TERM",third:"THIRD TERM"})[String(payload.term||"").toLowerCase()]||payload.term||results[0]?.term||"—";
  document.getElementById("studentName").textContent=student.studentName||"—";
- document.getElementById("studentClass").textContent=className||"—";
+ document.getElementById("studentClass").textContent=student.className||"—";
  document.getElementById("studentDepartment").textContent=student.department||"—";
  document.getElementById("studentGender").textContent=student.gender||student.sex||"—";
  document.getElementById("studentAge").textContent=student.age??student.studentAge??"—";
@@ -211,7 +190,6 @@ function render(){
    ? (settings.principalName||student.principalName||payload.principalName||"—")
    : (settings.headTeacherName||student.headTeacherName||"—");
  document.getElementById("schoolLeaderCommentRow").innerHTML = `<b>${college?"PRINCIPAL'S COMMENT:":"HEAD TEACHER'S COMMENT:"}</b> <span id="schoolLeaderComment">${esc(leaderComment)}</span>`;
- document.getElementById("schoolLeaderNameRow").innerHTML = `<b>${college?"PRINCIPAL:":"HEAD TEACHER:"}</b> <span id="schoolLeaderName">${esc(leaderName)}</span>`;
  document.getElementById("principalSignatureName").textContent=leaderName;
  document.getElementById("principalSignatureTitle").textContent=college?"PRINCIPAL":"HEAD TEACHER";
  document.getElementById("principalSignatureBlock").style.display="flex";
@@ -224,16 +202,22 @@ function render(){
    const complete=hasCA&&hasExam;
    const n=complete?Number(x.total??x.Total??(Number(caValue)+Number(examValue))):null;
    if(complete&&Number.isFinite(n)){total+=n;completed++;}
-   return `<tr><td>${i+1}</td><td class="left">${esc(x.subject||x.subjectName||x.name||"")}</td><td>${complete?esc(caValue):"Pending"}</td><td>${complete?esc(examValue):"Pending"}</td><td>${complete&&Number.isFinite(n)?n:"Pending"}</td><td>${complete?(primary?esc(x.grade||"—"):collegeGrade(n)) : "—"}</td><td>${complete?(primary?esc(x.remark||""):collegeRemark(collegeGrade(n))):"Awaiting scores"}</td></tr>`;
- }).join("") || "<tr><td colspan='7'>No subject results.</td></tr>";
- const seniorLimit=/^SS\s*1/i.test(className)?14:/^SS\s*2/i.test(className)?13:/^SS\s*3/i.test(className)?9:0;
+   return `<tr><td class="left">${esc(x.subject||x.subjectName||x.name||"")}</td><td>${complete?esc(caValue):"Pending"}</td><td>${complete?esc(examValue):"Pending"}</td><td>${complete&&Number.isFinite(n)?n:"Pending"}</td><td>${complete?(primary?esc(x.grade||"—"):collegeGrade(n)) : "—"}</td><td>${complete?(primary?esc(x.remark||""):collegeRemark(collegeGrade(n))):"Awaiting scores"}</td></tr>`;
+ }).join("") || "<tr><td colspan='6'>No subject results.</td></tr>";
+ const seniorLimit=/^SS\s*1/i.test(student.className||"")?14:/^SS\s*2/i.test(student.className||"")?13:/^SS\s*3/i.test(student.className||"")?9:0;
  const expected=primary?Number(student.expectedSubjectCount||student.subjectCount||results.length||0):(seniorLimit||Number(student.expectedSubjectCount||student.subjectCount||results.length||0));
  const maximum=primary?expected*100:(seniorLimit?seniorLimit*100:expected*100);
  document.getElementById("totalScore").textContent=completed?`${total} / ${maximum}`:"—";
  document.getElementById("currentAverage").textContent=completed&&maximum>0?(total/maximum*100).toFixed(1)+"%":"—";
  document.getElementById("subjectCount").textContent=expected?`${completed} / ${expected}`:"—";
 }
-loadPreviewPayload();
+if(students.length){
+ empty.style.display="none"; result.style.display="block";
+ students.forEach((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=s.studentName||"Student "+(i+1);select.appendChild(o)});
+ select.addEventListener("change",render); render();
+}else{
+ select.style.display="none";
+}
 </script>
 <footer>
   <div class="footer-bottom">

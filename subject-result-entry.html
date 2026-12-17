@@ -335,16 +335,9 @@ function isGeneralSubjectClient(subject){
   return new Set(["english","english language","mathematics","maths","further mathematics","civic education","digital technology","diction","diction in english","islamic religious studies","irs","arabic","economics","physical and health education","phe"]).has(key);
 }
 function subjectsForStudent(student, selectedSubject){
-  const keyName=String(selectedSubject||"").trim().toLowerCase();
-  const allRegistered=Object.values(subjectRegistersByDepartment||{}).flat().map(x=>String(x||"").trim().toLowerCase());
-  if(isGeneralSubjectClient(selectedSubject)) return allRegistered.includes(keyName);
-  const isSenior=/^SS\s*[123]/i.test(className.value);
-  if(!isSenior) return (subjectRegistersByDepartment["__class__"]||[]).some(x=>String(x).toLowerCase()===keyName);
-  const key=normalizeDeptClient(student);
-  const own=subjectRegistersByDepartment[key];
-  const fallback=subjectRegistersByDepartment["__class__"]||[];
-  const list=Array.isArray(own)&&own.length?own:fallback;
-  return list.some(x=>String(x).toLowerCase()===keyName);
+  // Department is student biodata only. Every student in the selected class
+  // can receive scores for any subject in that class's shared subject register.
+  return true;
 }
 
 async function loadStudents() {

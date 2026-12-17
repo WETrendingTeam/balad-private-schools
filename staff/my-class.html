@@ -50,13 +50,15 @@ import {auth} from "../firebase-config.js";
 import {onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 const API="https://balad-staff-auth.6s9257wftb.workers.dev";
 let session=null, className="", school="college", students=[];
+const authReady=new Promise(resolve=>onAuthStateChanged(auth,resolve));
 function getSession(){try{return JSON.parse(sessionStorage.getItem("staffSession")||"null")}catch{return null}}
 function token(){return session?.accessToken||sessionStorage.getItem("baladStaffIdToken")||""}
-async function worker(action,payload={}){const t=token();if(!t)throw Error("Your staff session has expired. Please log in again.");const r=await fetch(API+"/staff-admin",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw Error(d.error||"Request failed.");return d}
+async function worker(action,payload={}){await authReady;const t=auth.currentUser?await auth.currentUser.getIdToken(true):token();if(!t)throw Error("Your staff session has expired. Please log in again.");const r=await fetch(API+"/staff-admin",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw Error(d.error||d.message||`Request failed (${r.status}).`);return d}
 function msg(id,text,error=false){const e=document.getElementById(id);e.textContent=text;e.className="status"+(error?" error":"");e.style.display="block"}
 function esc(v){return String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
 function ownClass(){const raw=JSON.parse(sessionStorage.getItem("staffSession")||"null");return raw?.homeroom||""}
 async function load(){
+ await authReady;
  session=getSession(); if(!session){location.href="staff-login.html";return}
  if(String(session.role||"").toLowerCase()!=="class_teacher"){alert("This page is only available to Class Teachers.");location.href="staff-dashboard.html";return}
  className=ownClass(); school=String(session.school||"college").toLowerCase(); if(school==="secondary")school="college";
@@ -66,7 +68,7 @@ async function load(){
  await list();
 }
 async function list(){try{const d=await worker("list_students",{school,className});students=d.students||[];render();}catch(e){document.getElementById("students").innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`;}}
-function render(){document.getElementById("students").innerHTML=students.length?students.map(s=>`<tr><td>${s.passportUrl?`<img class="thumb" src="${esc(s.passportUrl)}">`:`—`}</td><td>${esc(s.studentName)}</td><td>${esc(s.admissionNumber)}</td><td>${esc(s.gender||"—")}</td><td><button class="edit" data-id="${esc(s.studentId)}">Edit</button></td></tr>`).join(""):`<tr><td colspan="5">No students in ${esc(className)} yet.</td></tr>`;document.querySelectorAll(".edit").forEach(b=>b.onclick=()=>openEdit(b.dataset.id));}
+function render(){document.getElementById("students").innerHTML=students.length?students.map(s=>`<tr><td>${s.passportUrl?`<img class="thumb" src="${esc(s.passportUrl)}">`:`—`}</td><td>${esc(s.studentName)}</td><td>${esc(s.admissionNumber)}</td><td>${esc(s.gender||"—")}</td><td><button class="edit" data-id="${esc(s.id||s.studentId)}">Edit</button></td></tr>`).join(""):`<tr><td colspan="5">No students in ${esc(className)} yet.</td></tr>`;document.querySelectorAll(".edit").forEach(b=>b.onclick=()=>openEdit(b.dataset.id));}
 async function compressPassportImage(file){
   if(!file) return null;
   // Keep passport photos small enough for a Firestore document.
@@ -109,7 +111,7 @@ async function upload(file,studentId){
 document.getElementById("createForm").onsubmit=async e=>{e.preventDefault();const isSenior=/\bSS\s*[123]\b/i.test(className),department=document.getElementById("department").value;if(isSenior&&!department){msg("createStatus","Please select Science, Arts or Commercial department.",true);return}document.getElementById("createBtn").disabled=true;try{const d=await worker("create_student",{school,className,student:{school,className,studentName:document.getElementById("studentName").value.trim(),admissionNumber:document.getElementById("admissionNumber").value.trim(),gender:document.getElementById("gender").value,dateOfBirth:document.getElementById("dob").value,guardianName:document.getElementById("guardianName").value.trim(),guardianPhone:document.getElementById("guardianPhone").value.trim(),address:document.getElementById("address").value.trim(),department:isSenior?department:""}});const st=d.student;if(selectedPhoto){const url=await upload(selectedPhoto,st.studentId);await worker("update_student",{studentId:st.studentId,updates:{passportUrl:url}})}document.getElementById("createForm").reset();selectedPhoto=null;document.getElementById("preview").src="../images/logo.png";msg("createStatus",`${st.studentName} was created successfully.`);await list()}catch(e){msg("createStatus",e.message,true)}finally{document.getElementById("createBtn").disabled=false}}
 let selectedPhoto=null;function setSelectedPhoto(f){if(!f)return;selectedPhoto=f;document.getElementById("preview").src=URL.createObjectURL(f)}
 document.getElementById("photo").onchange=()=>setSelectedPhoto(document.getElementById("photo").files[0]);document.getElementById("photoCamera").onchange=()=>setSelectedPhoto(document.getElementById("photoCamera").files[0]);document.getElementById("photoFiles").onchange=()=>setSelectedPhoto(document.getElementById("photoFiles").files[0]);document.getElementById("takePhoto").onclick=()=>document.getElementById("photoCamera").click();document.getElementById("photoLibrary").onclick=()=>document.getElementById("photo").click();document.getElementById("browseFiles").onclick=()=>document.getElementById("photoFiles").click();
-async function openEdit(id){const d=students.find(x=>x.studentId===id);if(!d)return;document.getElementById("editCard").style.display="block";document.getElementById("editId").value=d.studentId;document.getElementById("editName").value=d.studentName||"";document.getElementById("editAdmission").value=d.admissionNumber||"";document.getElementById("editGender").value=d.gender||"";document.getElementById("editDob").value=d.dateOfBirth||"";const seniorClass=/^SS\s*[123]/i.test(className);document.getElementById("editDeptBox").style.display=seniorClass?"":"none";document.getElementById("editDepartment").required=seniorClass;document.getElementById("editDepartment").value=d.department||"";document.getElementById("editGuardian").value=d.guardianName||"";document.getElementById("editPhone").value=d.guardianPhone||"";document.getElementById("editAddress").value=d.address||"";document.getElementById("editCard").scrollIntoView({behavior:"smooth"})}
+async function openEdit(id){const d=students.find(x=>String(x.id||"")===String(id)||String(x.studentId||"")===String(id));if(!d)return;document.getElementById("editCard").style.display="block";document.getElementById("editId").value=d.id||d.studentId;document.getElementById("editName").value=d.studentName||"";document.getElementById("editAdmission").value=d.admissionNumber||"";document.getElementById("editGender").value=d.gender||"";document.getElementById("editDob").value=d.dateOfBirth||"";const seniorClass=/^SS\s*[123]/i.test(className);document.getElementById("editDeptBox").style.display=seniorClass?"":"none";document.getElementById("editDepartment").required=seniorClass;document.getElementById("editDepartment").value=d.department||"";document.getElementById("editGuardian").value=d.guardianName||"";document.getElementById("editPhone").value=d.guardianPhone||"";document.getElementById("editAddress").value=d.address||"";document.getElementById("editCard").scrollIntoView({behavior:"smooth"})}
 let editSelectedFile=null;
 function setEditPhoto(file){
   if(!file)return;
@@ -230,5 +232,5 @@ document.getElementById("bulkCreateBtn").onclick=async()=>{
   finally{btn.disabled=false}
 };
 
-document.getElementById("refreshBtn").onclick=list; onAuthStateChanged(auth,()=>{}); load();
+document.getElementById("refreshBtn").onclick=list; authReady.then(()=>load());
 </script></body></html>

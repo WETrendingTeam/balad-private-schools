@@ -146,7 +146,11 @@ function render(){
    return saved||{subject,ca:null,exam:null,total:null,grade:"",remark:"",pending:true};
  }).concat([...savedMap.values()]):savedResults);
  const classLabel=String(student.className||payload.className||"");
- const section=/^JSS\s*[123]/i.test(classLabel)?"junior":/^SS\s*[123]/i.test(classLabel)?"senior":(student.section||savedResults[0]?.section||"primary");
+ const schoolHint=String(student.school||payload.school||"").toLowerCase();
+ const sectionHint=String(student.section||savedResults[0]?.section||"").toLowerCase();
+ const section=/^JSS\s*[123]/i.test(classLabel)?"junior":/^SS\s*[123]/i.test(classLabel)?"senior":
+   (sectionHint.includes("junior")?"junior":sectionHint.includes("senior")?"senior":
+   (schoolHint.includes("college")||schoolHint.includes("secondary")?"senior":"primary"));
  const primary=section==="primary";
  const school=primary?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE";
  document.getElementById("schoolName").textContent=school;

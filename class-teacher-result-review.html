@@ -1162,10 +1162,25 @@ document.getElementById("previewBtn")
   .addEventListener("click",()=>{
     if(!currentStudents.length){setStatus("No student result is available to preview.",true);return;}
     try {
-      const previewPayload={students:currentStudents, className:currentClass, term:currentTerm, session:currentSession,
-        school:window.reviewSchool||"", settings:currentPayload?.settings||{}};
+      // Keep the handoff small: full roster objects may contain base64 photos
+      // that exceed mobile sessionStorage limits and prevent College preview.
+      const keep=(obj,keys)=>{const out={};for(const k of keys){if(obj&&obj[k]!==undefined)out[k]=obj[k];}return out;};
+      const studentKeys=["studentName","className","school","section","department","gender","sex","age","studentAge",
+        "photo","passport","passportUrl","photoUrl","studentPhoto","attendance","schoolDays",
+        "timesSchoolOpened","daysSchoolOpened","presentDays","timesPresent","daysPresent",
+        "absentDays","timesAbsent","daysAbsent","affective","affectiveAreas","affectiveSkills",
+        "psychomotor","psychomotorSkills","teacherRemark","classTeacherRemark","principalComment",
+        "principalName","headTeacherComment","teacherHeadComment","headTeacherName",
+        "nextTerm","nextTermBegins","expectedSubjectCount","subjectCount","registeredSubjects","results","subjects"];
+      const rowKeys=["subject","subjectName","name","ca","CA","continuousAssessment","exam","Exam","examScore","total","Total","grade","remark","section","term","session"];
+      const slimStudents=currentStudents.map(st=>{const x=keep(st,studentKeys);
+        for(const k of ["photo","passport","passportUrl","photoUrl","studentPhoto"]){if(typeof x[k]==="string"&&x[k].startsWith("data:"))delete x[k];}
+        for(const k of ["results","subjects"]){if(Array.isArray(x[k]))x[k]=x[k].map(r=>keep(r,rowKeys));}
+        return x;});
+      const previewPayload={students:slimStudents,className:currentClass,term:currentTerm,session:currentSession,
+        school:window.reviewSchool||"",settings:currentPayload?.settings||{}};
       sessionStorage.setItem("classResultPreview",JSON.stringify(previewPayload));
-      window.location.href="class-result-preview.html?v=20261217-2";
+      window.location.href="class-result-preview.html?v=20261217-3";
     } catch(error) {
       setStatus("Unable to prepare preview: "+(error?.message||"browser storage error"),true);
     }

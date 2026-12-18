@@ -2179,6 +2179,26 @@ Protected system information for CONTROL001.
 </p>
 </div>
 </div>
+<div class="card" style="margin-bottom:18px">
+<div class="card-body">
+<h2 style="font-size:16px;color:var(--green-deep);margin-bottom:6px">Report Sheet Information</h2>
+<p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.5">Enter these details once. They will automatically appear on every student's report sheet. Teachers do not need to enter them individually.</p>
+<div class="form-grid">
+<div class="field">
+<label for="reportDaysOpened">Days School Opened</label>
+<input class="input" id="reportDaysOpened" type="number" min="0" step="1" placeholder="Enter number of school days">
+</div>
+<div class="field">
+<label for="reportNextTerm">Next Term Begins</label>
+<input class="input" id="reportNextTerm" type="date">
+</div>
+</div>
+<div style="display:flex;justify-content:flex-end;margin-top:16px">
+<button class="btn btn-primary" id="saveReportSettingsBtn" type="button" onclick="saveReportSheetSettings()">Save Report Information</button>
+</div>
+<p id="reportSettingsStatus" style="font-size:11px;color:var(--muted);margin-top:10px" aria-live="polite"></p>
+</div>
+</div>
 <div class="card">
 <div class="card-body">
 <div class="form-grid">
@@ -2555,7 +2575,7 @@ import {
 }
 from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import {
- getFirestore, collection, getDocs, doc, setDoc, deleteDoc, serverTimestamp
+ getFirestore, collection, getDocs, doc, getDoc, setDoc, deleteDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 /*
@@ -2580,6 +2600,51 @@ const firebaseConfig={
 const app=initializeApp(firebaseConfig);
 const auth=getAuth(app);
 const db=getFirestore(app);
+
+// Central report-sheet fields only; kept separate from student and result records.
+const REPORT_SHEET_SETTINGS_ID="report-settings";
+window.loadReportSheetSettings=async function(){
+  const status=document.getElementById("reportSettingsStatus");
+  try{
+    const snap=await getDoc(doc(db,"publicContent",REPORT_SHEET_SETTINGS_ID));
+    const saved=snap.exists()?snap.data():{};
+    const days=document.getElementById("reportDaysOpened");
+    const next=document.getElementById("reportNextTerm");
+    if(days)days.value=saved.daysSchoolOpened??"";
+    if(next)next.value=saved.nextTermBegins??"";
+    if(status)status.textContent="Saved report information loaded.";
+  }catch(error){
+    console.error("Unable to load report sheet settings:",error);
+    if(status)status.textContent="Unable to load saved report information. Please try again.";
+  }
+};
+window.saveReportSheetSettings=async function(){
+  const button=document.getElementById("saveReportSettingsBtn");
+  const status=document.getElementById("reportSettingsStatus");
+  const daysValue=document.getElementById("reportDaysOpened")?.value.trim()||"";
+  const nextValue=document.getElementById("reportNextTerm")?.value||"";
+  if(daysValue!==""&&(!Number.isInteger(Number(daysValue))||Number(daysValue)<0)){
+    if(status)status.textContent="Days School Opened must be a whole number of 0 or more.";
+    return;
+  }
+  try{
+    if(button){button.disabled=true;button.textContent="Saving…";}
+    await setDoc(doc(db,"publicContent",REPORT_SHEET_SETTINGS_ID),{
+      type:"reportSheetSettings",
+      daysSchoolOpened:daysValue===""?"":Number(daysValue),
+      nextTermBegins:nextValue,
+      updatedAt:serverTimestamp()
+    },{merge:true});
+    if(status)status.textContent="Saved. These values will now appear on every student's report sheet.";
+    toast("Report sheet information saved.");
+  }catch(error){
+    console.error("Unable to save report sheet settings:",error);
+    if(status)status.textContent=error?.message||"Unable to save report information.";
+    toast("Unable to save report sheet information.");
+  }finally{
+    if(button){button.disabled=false;button.textContent="Save Report Information";}
+  }
+};
 let storage;
 async function getCmsStorage(){
   if(!storage){
@@ -2795,6 +2860,9 @@ window.showSection=function(section){
 
  if(section==="audit"){
    loadAudit();
+ }
+ if(section==="settings"){
+   loadReportSheetSettings();
  }
 
 };

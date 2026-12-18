@@ -149,7 +149,7 @@ document.getElementById("editForm").onsubmit=async e=>{
       address:document.getElementById("editAddress").value.trim(),
       className
     };
-    if(/^SS\\s*[123]/i.test(className)){
+    if(/^SS\s*[123]/i.test(className)){
       updates.department=document.getElementById("editDepartment").value;
       if(!updates.department) throw new Error("Select the student's correct Senior department.");
     }

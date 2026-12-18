@@ -42,11 +42,12 @@
   </div>
 </section>
 
-<section class="card"><div class="toolbar"><h2 style="margin-right:auto">Students in My Class</h2><button class="primary" id="refreshBtn" type="button">Refresh</button></div><div class="table-wrap"><table class="table"><thead><tr><th>Photo</th><th>Name</th><th>Admission No.</th><th>Gender</th><th>Action</th></tr></thead><tbody id="students"><tr><td colspan="5">Loading…</td></tr></tbody></table></div><div id="listStatus" class="status"></div></section>
+<section class="card"><div class="toolbar"><h2 style="margin-right:auto">Students in My Class</h2><button class="primary" id="refreshBtn" type="button">Refresh</button></div><div class="table-wrap"><table class="table"><thead><tr><th>Photo</th><th>Name</th><th>Admission No.</th><th>Gender</th><th>Parent Result Message</th><th>Action</th></tr></thead><tbody id="students"><tr><td colspan="6">Loading…</td></tr></tbody></table></div><div id="listStatus" class="status"></div></section>
 <section class="card" id="editCard" style="display:none"><h2>Edit Student</h2><form id="editForm" class="form"><input id="editId" type="hidden"><div><label>Student Name<input id="editName" required></label></div><div><label>Admission Number<input id="editAdmission" required></label></div><div><label>Gender<select id="editGender"><option value="">Select</option><option>Male</option><option>Female</option></select></label></div><div><label>Date of Birth<input id="editDob" type="date"></label></div><div id="editDeptBox" style="display:none"><label>Department<select id="editDepartment"><option value="">Select department</option><option value="Science">Science</option><option value="Arts">Arts</option><option value="Commercial">Commercial</option></select></label></div><div><label>Guardian Name<input id="editGuardian"></label></div><div><label>Guardian Phone<input id="editPhone"></label></div><div class="full"><label>Address<input id="editAddress"></label></div><div class="full photo-picker"><label>Change Passport Photo</label><div class="photo-choice-row"><button type="button" class="photo-choice" id="editTakePhoto">Take Photo</button><button type="button" class="photo-choice" id="editPhotoLibrary">Photo Library</button><button type="button" class="photo-choice" id="editBrowseFiles">Browse Files</button></div><input id="editPhotoCamera" class="photo-hidden" type="file" accept="image/*" capture="environment"><input id="editPhotoLibraryInput" class="photo-hidden" type="file" accept="image/*"><input id="editPhotoFiles" class="photo-hidden" type="file"><small>Choose from Camera, Photos or Files.</small></div><div class="full"><button class="primary" type="submit" id="editBtn">Save Changes</button></div></form><div id="editStatus" class="status"></div></section>
 </main>
 <script type="module">
-import {auth} from "../firebase-config.js";
+import {auth, db} from "../firebase-config.js";
+import {doc, getDoc} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 import {onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 const API="https://balad-staff-auth.6s9257wftb.workers.dev";
 let session=null, className="", school="college", students=[];
@@ -57,6 +58,62 @@ async function worker(action,payload={}){await authReady;const t=auth.currentUse
 function msg(id,text,error=false){const e=document.getElementById(id);e.textContent=text;e.className="status"+(error?" error":"");e.style.display="block"}
 function esc(v){return String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
 function ownClass(){const raw=JSON.parse(sessionStorage.getItem("staffSession")||"null");return raw?.homeroom||""}
+const DEFAULT_RESULT_MESSAGE="Dear Parent,\\n\\nYour child's result access code:\\n\\nStudent Name: {{STUDENT_NAME}}\\nAccess Code: {{ACCESS_CODE}}";
+let resultMessageTemplates={nurseryPrimary:DEFAULT_RESULT_MESSAGE,juniorSecondary:DEFAULT_RESULT_MESSAGE,seniorSecondary:DEFAULT_RESULT_MESSAGE};
+async function loadResultMessageTemplates(){
+ try{
+   const snap=await getDoc(doc(db,"publicContent","whatsapp-result-message-templates"));
+   if(snap.exists()){
+     const saved=snap.data();
+     resultMessageTemplates={
+       nurseryPrimary:saved.nurseryPrimary||DEFAULT_RESULT_MESSAGE,
+       juniorSecondary:saved.juniorSecondary||DEFAULT_RESULT_MESSAGE,
+       seniorSecondary:saved.seniorSecondary||DEFAULT_RESULT_MESSAGE
+     };
+   }
+ }catch(error){console.warn("Could not load saved WhatsApp templates; using the approved default message.",error);}
+}
+function resultTemplateForClass(){
+ const c=String(className||"").toLowerCase();
+ if(/^ss\\s*[123]/i.test(c))return resultMessageTemplates.seniorSecondary;
+ if(/^jss\\s*[123]/i.test(c))return resultMessageTemplates.juniorSecondary;
+ return resultMessageTemplates.nurseryPrimary;
+}
+function resultMessageForStudent(student){
+ const code=String(student?.resultAccessCode||student?.accessCode||"").trim();
+ if(!code)throw new Error("This student's existing Result Access Code was not returned. Refresh the student list or ask Control to verify the code; no new code has been created.");
+ return resultTemplateForClass()
+   .replace(/\\{\\{STUDENT_NAME\\}\\}/g,String(student.studentName||""))
+   .replace(/\\{\\{ACCESS_CODE\\}\\}/g,code);
+}
+function findStudent(id){return students.find(s=>String(s.id||s.studentId||"")===String(id));}
+function normaliseWhatsAppNumber(value){
+ let digits=String(value||"").replace(/\\D/g,"");
+ if(digits.startsWith("00"))digits=digits.slice(2);
+ if(digits.startsWith("0"))digits="234"+digits.slice(1);
+ return digits;
+}
+function sendResultCodeWhatsApp(id){
+ const student=findStudent(id);if(!student)return;
+ try{
+   const message=resultMessageForStudent(student);
+   const number=normaliseWhatsAppNumber(student.guardianWhatsApp||student.whatsapp||student.guardianPhone||student.phone||"");
+   const url=number?`https://wa.me/${number}?text=${encodeURIComponent(message)}`:`https://wa.me/?text=${encodeURIComponent(message)}`;
+   window.open(url,"_blank","noopener");
+ }catch(error){msg("listStatus",error.message,true);}
+}
+async function copyResultCodeMessage(id){
+ const student=findStudent(id);if(!student)return;
+ try{
+   const message=resultMessageForStudent(student);
+   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(message);
+   else{
+     const area=document.createElement("textarea");area.value=message;document.body.appendChild(area);area.select();
+     const ok=document.execCommand("copy");area.remove();if(!ok)throw new Error("Copy is not available in this browser.");
+   }
+   msg("listStatus","Personalised result message copied.");
+ }catch(error){msg("listStatus",error.message,true);}
+}
 async function load(){
  await authReady;
  session=getSession(); if(!session){location.href="staff-login.html";return}
@@ -65,10 +122,26 @@ async function load(){
  if(!className){alert("No Class Teacher Of class is assigned to this account.");location.href="staff-dashboard.html";return}
  document.getElementById("title").textContent=`My Class — ${className}`; document.getElementById("intro").textContent=`You can manage student profiles for ${className} only.`;
  document.getElementById("deptBox").style.display=/\bSS\s*[123]\b/i.test(className)?"block":"none";
+ await loadResultMessageTemplates();
  await list();
 }
-async function list(){try{const d=await worker("list_students",{school,className});students=d.students||[];render();}catch(e){document.getElementById("students").innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`;}}
-function render(){document.getElementById("students").innerHTML=students.length?students.map(s=>`<tr><td>${s.passportUrl?`<img class="thumb" src="${esc(s.passportUrl)}">`:`—`}</td><td>${esc(s.studentName)}</td><td>${esc(s.admissionNumber)}</td><td>${esc(s.gender||"—")}</td><td><button class="edit" data-id="${esc(s.id||s.studentId)}">Edit</button></td></tr>`).join(""):`<tr><td colspan="5">No students in ${esc(className)} yet.</td></tr>`;document.querySelectorAll(".edit").forEach(b=>b.onclick=()=>openEdit(b.dataset.id));}
+async function list(){try{const d=await worker("list_students",{school,className});students=d.students||[];render();}catch(e){document.getElementById("students").innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`;}}
+function render(){
+ document.getElementById("students").innerHTML=students.length?students.map(s=>`<tr>
+ <td>${s.passportUrl?`<img class="thumb" src="${esc(s.passportUrl)}">`:`—`}</td>
+ <td>${esc(s.studentName||"")}</td>
+ <td>${esc(s.admissionNumber||"")}</td>
+ <td>${esc(s.gender||"—")}</td>
+ <td><div class="toolbar">
+ <button class="edit" type="button" data-whatsapp="${esc(s.id||s.studentId)}">Send to WhatsApp</button>
+ <button class="edit" type="button" data-copy="${esc(s.id||s.studentId)}">Copy Message</button>
+ </div><small class="muted">${s.resultAccessCode?"Uses the existing result access code":"Result access code unavailable in this student record"}</small></td>
+ <td><button class="edit" data-id="${esc(s.id||s.studentId)}">Edit</button></td>
+ </tr>`).join(""):`<tr><td colspan="6">No students in ${esc(className)} yet.</td></tr>`;
+ document.querySelectorAll(".edit[data-id]").forEach(b=>b.onclick=()=>openEdit(b.dataset.id));
+ document.querySelectorAll(".edit[data-whatsapp]").forEach(b=>b.onclick=()=>sendResultCodeWhatsApp(b.dataset.whatsapp));
+ document.querySelectorAll(".edit[data-copy]").forEach(b=>b.onclick=()=>copyResultCodeMessage(b.dataset.copy));
+}
 async function compressPassportImage(file){
   if(!file) return null;
   // Keep passport photos small enough for a Firestore document.

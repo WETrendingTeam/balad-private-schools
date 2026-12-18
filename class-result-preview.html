@@ -34,7 +34,8 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
 
 .signature-block{width:100%;display:flex;justify-content:center;text-align:center;margin:34px 0 18px;page-break-inside:avoid}
 .signature-inner{width:270px;max-width:80%;text-align:center}
-.signature-space{height:44px;border-bottom:1px solid #222;margin-bottom:7px}
+.signature-image{display:block;max-width:190px;width:70%;height:48px;object-fit:contain;margin:0 auto 4px}
+.signature-space{display:none;height:0;border:0;margin:0}
 .signature-name{font-weight:700;text-transform:uppercase;font-size:12px;margin-top:5px}
 .signature-title{font-size:11px;margin-top:3px}
 @media print{.signature-block{margin-top:28px}}
@@ -82,7 +83,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
     </section>
     <div class="section">COGNITIVE — ACADEMIC PERFORMANCE</div>
     <table>
-      <thead><tr><th>SUBJECT</th><th>CA 40</th><th>EXAM 60</th><th>TOTAL 100</th><th>GRADE</th><th>REMARK</th></tr></thead>
+      <thead><tr><th>SUBJECT</th><th>CA 40</th><th>EXAM 60</th><th>TOTAL 100</th><th>GRADE</th><th>REMARK</th><th>HIGHEST SCORE</th></tr></thead>
       <tbody id="resultsBody"></tbody>
     </table>
     <div class="summary">
@@ -93,7 +94,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
     <div class="section" id="assessmentHeading">AFFECTIVE AND PSYCHOMOTOR ASSESSMENT</div>
     <div class="info" id="assessmentInfo">
       <div><b>AFFECTIVE DOMAIN:</b> <span id="affectiveAssessment">—</span></div>
-      <div><b id="psychomotorHeading">PSYCHOMOTOR DOMAIN:</b> <span id="psychomotorAssessment">—</span></div>
+      <div id="psychomotorAssessmentRow"><b id="psychomotorHeading">PRACTICAL AND CREATIVE SKILLS:</b> <span id="psychomotorAssessment">—</span></div>
     </div>
     <div class="grade-reference"><b>GRADE REFERENCE:</b> A1 75–100 · B2 70–74 · B3 65–69 · C4 60–64 · C5 55–59 · C6 50–54 · D7 45–49 · E8 40–44 · F9 0–39</div>
     <div class="section">COMMENTS</div>
@@ -103,7 +104,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
     </div>
     <div class="signature-block" id="principalSignatureBlock">
       <div class="signature-inner">
-        <div class="signature-space" aria-label="Principal signature line"></div>
+        <img class="signature-image" id="leaderSignatureImage" src="assets/principal-signature.png" alt="Principal handwritten signature">
         <div class="signature-name" id="principalSignatureName">USMAN OLATUNBOSUN</div>
         <div class="signature-title" id="principalSignatureTitle">PRINCIPAL</div>
       </div>
@@ -126,6 +127,32 @@ function collegeGrade(total){
  if(n>=75)return "A1"; if(n>=70)return "B2"; if(n>=65)return "B3";
  if(n>=60)return "C4"; if(n>=55)return "C5"; if(n>=50)return "C6";
  if(n>=45)return "D7"; if(n>=40)return "E8"; return "F9";
+}
+function scoreForRow(row){
+ const ca=row?.ca??row?.CA??row?.continuousAssessment;
+ const exam=row?.exam??row?.Exam??row?.examScore;
+ if(ca===undefined||ca===null||String(ca).trim()===""||exam===undefined||exam===null||String(exam).trim()==="") return null;
+ const caN=Number(ca), examN=Number(exam);
+ if(!Number.isFinite(caN)||!Number.isFinite(examN)) return null;
+ const total=row?.total??row?.Total;
+ const n=(total!==undefined&&total!==null&&String(total).trim()!==""&&Number.isFinite(Number(total)))?Number(total):caN+examN;
+ return Number.isFinite(n)?n:null;
+}
+function classHighestScore(subjectName, className){
+ const wanted=String(subjectName||"").trim().toLowerCase();
+ const wantedClass=String(className||"").trim().toLowerCase();
+ let highest=null;
+ students.forEach(candidate=>{
+   if(String(candidate.className||payload.className||"").trim().toLowerCase()!==wantedClass) return;
+   const rows=Array.isArray(candidate.results)?candidate.results:(Array.isArray(candidate.subjects)?candidate.subjects:[]);
+   rows.forEach(row=>{
+     const name=String(row.subject||row.subjectName||row.name||"").trim().toLowerCase();
+     if(name!==wanted) return;
+     const score=scoreForRow(row);
+     if(score!==null&&(highest===null||score>highest)) highest=score;
+   });
+ });
+ return highest===null?"—":Number(highest.toFixed(2));
 }
 function collegeRemark(grade){
  if(grade==="A1")return "Excellent";
@@ -184,9 +211,11 @@ function render(){
  if(photo){if(photoUrl){photo.src=photoUrl;photo.style.display="block";}else{photo.removeAttribute("src");photo.alt="No student photo";}}
  const fmtAssessment=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:[x.name||x.skill||x.area||"",x.rating||x.score||x.level||""].filter(Boolean).join(": ")).join("; "):typeof value==="object"&&value?Object.entries(value).map(([k,v])=>k+": "+v).join("; "):String(value||"—");
  document.getElementById("affectiveAssessment").textContent=fmtAssessment(student.affective||student.affectiveAreas||student.affectiveSkills);
- document.getElementById("psychomotorAssessment").textContent=fmtAssessment(student.psychomotor||student.psychomotorSkills);
- document.getElementById("assessmentHeading").textContent=primary?"AFFECTIVE AND PRACTICAL / CREATIVE SKILLS":"AFFECTIVE AND PSYCHOMOTOR ASSESSMENT";
- document.getElementById("psychomotorHeading").textContent=primary?"PRACTICAL AND CREATIVE SKILLS:":"PSYCHOMOTOR DOMAIN:";
+ document.getElementById("psychomotorAssessment").textContent=fmtAssessment(student.practicalCreativeSkills||student.psychomotor||student.psychomotorSkills);
+ document.getElementById("assessmentHeading").textContent=primary?"AFFECTIVE AND PRACTICAL / CREATIVE SKILLS":"AFFECTIVE DOMAIN";
+ document.getElementById("psychomotorHeading").textContent="PRACTICAL AND CREATIVE SKILLS:";
+ document.getElementById("psychomotorAssessmentRow").style.display=primary?"block":"none";
+ document.getElementById("assessmentInfo").style.gridTemplateColumns=primary?"1fr 1fr":"1fr";
  document.getElementById("teacherRemark").textContent=student.teacherRemark||student.classTeacherRemark||"—";
  const settings=payload.settings||{};
  const college = section !== "primary";
@@ -199,6 +228,9 @@ function render(){
  document.getElementById("schoolLeaderCommentRow").innerHTML = `<b>${college?"PRINCIPAL'S COMMENT:":"HEAD TEACHER'S COMMENT:"}</b> <span id="schoolLeaderComment">${esc(leaderComment)}</span>`;
  document.getElementById("principalSignatureName").textContent=leaderName;
  document.getElementById("principalSignatureTitle").textContent=college?"PRINCIPAL":"HEAD TEACHER";
+ const signatureImage=document.getElementById("leaderSignatureImage");
+ signatureImage.src=college?"assets/principal-signature.png":"assets/headteacher-signature.png";
+ signatureImage.alt=college?"Principal handwritten signature":"Head Teacher handwritten signature";
  document.getElementById("principalSignatureBlock").style.display="flex";
  let total=0, completed=0;
  document.getElementById("resultsBody").innerHTML=results.map((x,i)=>{
@@ -209,8 +241,10 @@ function render(){
    const complete=hasCA&&hasExam;
    const n=complete?Number(x.total??x.Total??(Number(caValue)+Number(examValue))):null;
    if(complete&&Number.isFinite(n)){total+=n;completed++;}
-   return `<tr><td class="left">${esc(x.subject||x.subjectName||x.name||"")}</td><td>${complete?esc(caValue):"Pending"}</td><td>${complete?esc(examValue):"Pending"}</td><td>${complete&&Number.isFinite(n)?n:"Pending"}</td><td>${complete?(primary?esc(x.grade||"—"):collegeGrade(n)) : "—"}</td><td>${complete?(primary?esc(x.remark||""):collegeRemark(collegeGrade(n))):"Awaiting scores"}</td></tr>`;
- }).join("") || "<tr><td colspan='6'>No subject results.</td></tr>";
+   const subjectName=x.subject||x.subjectName||x.name||"";
+   const highest=classHighestScore(subjectName,classLabel);
+   return `<tr><td class="left">${esc(subjectName)}</td><td>${complete?esc(caValue):"Pending"}</td><td>${complete?esc(examValue):"Pending"}</td><td>${complete&&Number.isFinite(n)?n:"Pending"}</td><td>${complete?(primary?esc(x.grade||"—"):collegeGrade(n)) : "—"}</td><td>${complete?(primary?esc(x.remark||""):collegeRemark(collegeGrade(n))):"Awaiting scores"}</td><td>${highest}</td></tr>`;
+ }).join("") || "<tr><td colspan='7'>No subject results.</td></tr>";
  const seniorLimit=/^SS\s*1/i.test(student.className||"")?14:/^SS\s*2/i.test(student.className||"")?13:/^SS\s*3/i.test(student.className||"")?9:0;
  const expected=primary?Number(student.expectedSubjectCount||student.subjectCount||results.length||0):(seniorLimit||Number(student.expectedSubjectCount||student.subjectCount||results.length||0));
  const maximum=primary?expected*100:(seniorLimit?seniorLimit*100:expected*100);

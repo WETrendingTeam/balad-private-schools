@@ -27,7 +27,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
 .summary{display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;margin-top:8px;border:1px solid #999}
 .summary-item{min-height:55px;padding:8px;border-right:1px solid #999;text-align:center}.summary-item:last-child{border-right:0}
 .summary-label{color:#075c43;font-size:9px;font-weight:800;margin-bottom:6px}.summary-value{font-size:14px;font-weight:800}
-.assessment-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:10px;align-items:stretch}.assessment-card{border:1px solid #999;min-width:0}.assessment-card-title{background:#6d252d;color:#fff;padding:6px 5px;font-size:8px;font-weight:bold;text-align:center;min-height:24px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}.assessment-card-body{padding:7px;font-size:8px;line-height:1.55;min-height:72px;overflow-wrap:anywhere}.assessment-card-body b{font-size:7px}.grade-list{display:grid;grid-template-columns:1fr 1fr;column-gap:5px;row-gap:2px;font-size:7px;line-height:1.45}.grade-list span{white-space:nowrap}.assessment-card.grade-card .assessment-card-body{padding:6px 5px}.assessment-card.grade-card .grade-list{grid-template-columns:1fr 1fr}.signature{width:48%;margin:34px auto 0;text-align:center;page-break-inside:avoid}.signature-line{border-top:1px solid #333;width:75%;margin:0 auto 5px}.signature-name{font-weight:bold;font-size:11px;text-transform:uppercase}.signature-role{font-size:9px;margin-top:3px;font-weight:bold;color:#075c43}.footer{border-top:1px solid #777;text-align:center;color:#075c43;font-size:9px;margin-top:16px;padding-top:7px}
+.assessment-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:10px;align-items:stretch}.assessment-card{border:1px solid #999;min-width:0}.assessment-card-title{background:#6d252d;color:#fff;padding:6px 5px;font-size:8px;font-weight:bold;text-align:center;min-height:24px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}.assessment-card-body{padding:7px;font-size:8px;line-height:1.55;min-height:72px;overflow-wrap:anywhere}.assessment-card-body b{font-size:7px}.assessment-list{width:100%;border-collapse:collapse;font-size:8px;line-height:1.35}.assessment-list td{border:0;border-bottom:1px solid #ddd;padding:2px 3px;text-align:left}.assessment-list td:last-child{width:30px;text-align:center;font-weight:bold}.assessment-list tr:last-child td{border-bottom:0}.grade-list{display:grid;grid-template-columns:1fr 1fr;column-gap:5px;row-gap:2px;font-size:7px;line-height:1.45}.grade-list span{white-space:nowrap}.assessment-card.grade-card .assessment-card-body{padding:6px 5px}.assessment-card.grade-card .grade-list{grid-template-columns:1fr 1fr}.signature{width:48%;margin:34px auto 0;text-align:center;page-break-inside:avoid}.signature-line{border-top:1px solid #333;width:75%;margin:0 auto 5px}.signature-name{font-weight:bold;font-size:11px;text-transform:uppercase}.signature-role{font-size:9px;margin-top:3px;font-weight:bold;color:#075c43}.footer{border-top:1px solid #777;text-align:center;color:#075c43;font-size:9px;margin-top:16px;padding-top:7px}
 .empty{padding:50px;text-align:center}
 @media(max-width:800px){.sheet{width:100%;margin:0;padding:15px}.header{grid-template-columns:70px 1fr 65px}.logo{width:65px;height:65px}.passport{width:55px;height:70px}.school h1{font-size:17px}.assessment-grid{grid-template-columns:1fr 1fr 1fr;gap:4px}.assessment-card-title{font-size:7px;padding:5px 2px}.assessment-card-body{font-size:7px;padding:5px}.grade-list{font-size:6px;column-gap:2px}}
 @media print{body{background:#fff}.toolbar{display:none}.sheet{margin:0}}
@@ -223,9 +223,23 @@ function render(){
  const photo=document.querySelector(".passport");
  const photoUrl=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto;
  if(photo){if(photoUrl){photo.src=photoUrl;photo.style.display="block";}else{photo.removeAttribute("src");photo.alt="No student photo";}}
- const fmtAssessment=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:[x.name||x.skill||x.area||"",x.rating||x.score||x.level||""].filter(Boolean).join(": ")).join("; "):typeof value==="object"&&value?Object.entries(value).map(([k,v])=>k+": "+v).join("; "):String(value||"—");
- document.getElementById("affectiveAssessment").textContent=fmtAssessment(student.affective||student.affectiveAreas||student.affectiveSkills);
- document.getElementById("psychomotorAssessment").textContent=fmtAssessment(student.practicalCreativeSkills||student.psychomotor||student.psychomotorSkills);
+ const escAssessment=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[ch]));
+ const assessmentRows=value=>{
+   let entries=[];
+   if(Array.isArray(value)) entries=value.map(item=>{
+     if(typeof item==="string"){
+       const split=item.split(/\s*:\s*/);
+       return [split.shift()||"—",split.join(": ")||"—"];
+     }
+     return [item?.name||item?.skill||item?.area||item?.title||"—",item?.rating??item?.score??item?.level??item?.grade??"—"];
+   });
+   else if(value&&typeof value==="object") entries=Object.entries(value);
+   else if(typeof value==="string"&&value.trim()) entries=value.split(/\s*;\s*/).filter(Boolean).map(item=>{const split=item.split(/\s*:\s*/);return [split.shift()||"—",split.join(": ")||"—"];});
+   if(!entries.length) return "—";
+   return `<table class="assessment-list"><tbody>${entries.map(([label,grade])=>`<tr><td>${escAssessment(label)}</td><td>${escAssessment(grade)}</td></tr>`).join("")}</tbody></table>`;
+ };
+ document.getElementById("affectiveAssessment").innerHTML=assessmentRows(student.affective||student.affectiveAreas||student.affectiveSkills);
+ document.getElementById("psychomotorAssessment").innerHTML=assessmentRows(student.practicalCreativeSkills||student.psychomotor||student.psychomotorSkills);
  document.getElementById("psychomotorHeading").textContent=primary?"PRACTICAL AND CREATIVE SKILLS":"PSYCHOMOTOR DOMAIN";
  document.getElementById("psychomotorAssessmentRow").style.display="block";
  document.getElementById("teacherRemark").textContent=student.teacherRemark||student.classTeacherRemark||"—";

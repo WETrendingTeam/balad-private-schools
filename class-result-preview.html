@@ -208,7 +208,7 @@ function render(){
  document.getElementById("studentGender").textContent=student.gender||student.sex||"—";
  document.getElementById("studentAge").textContent=student.age??student.studentAge??"—";
  const attendance=student.attendance;
- const schoolDays=student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"";
+ const schoolDays=window.baladReportSettings?.daysSchoolOpened??student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"";
  const presentDays=student.presentDays??student.timesPresent??student.daysPresent??"";
  const absentDays=student.absentDays??student.timesAbsent??student.daysAbsent??"";
  const attendanceSummary=typeof attendance==="string"?attendance:(attendance?.summary||attendance?.percentage||"");
@@ -219,7 +219,7 @@ function render(){
  document.getElementById("schoolDays").textContent=schoolDays||"—";
  document.getElementById("presentDays").textContent=presentDays||"—";
  document.getElementById("absentDays").textContent=absentDays||"—";
- document.getElementById("nextTerm").textContent=(payload.settings?.nextTerm)||student.nextTerm||student.nextTermBegins||payload.nextTerm||"—";
+ document.getElementById("nextTerm").textContent=window.baladReportSettings?.nextTermBegins??payload.settings?.nextTerm??student.nextTerm??student.nextTermBegins??payload.nextTerm??"—";
  const photo=document.querySelector(".passport");
  const photoUrl=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto;
  if(photo){if(photoUrl){photo.src=photoUrl;photo.style.display="block";}else{photo.removeAttribute("src");photo.alt="No student photo";}}
@@ -278,12 +278,39 @@ function render(){
  document.getElementById("currentAverage").textContent=completed&&maximum>0?(total/maximum*100).toFixed(1)+"%":"—";
  document.getElementById("subjectCount").textContent=expected?`${completed} / ${expected}`:"—";
 }
+window.addEventListener("balad-report-settings-loaded",render);
 if(students.length){
  empty.style.display="none"; result.style.display="block";
  students.forEach((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=s.studentName||"Student "+(i+1);select.appendChild(o)});
  select.addEventListener("change",render); render();
 }else{
  select.style.display="none";
+}
+</script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCLU7CdFlCrLxGzRo0ZPQOQ-6Y91ccj-M",
+  authDomain: "projectb-wetrending-space.firebaseapp.com",
+  projectId: "projectb-wetrending-space",
+  storageBucket: "projectb-wetrending-space.firebasestorage.app",
+  messagingSenderId: "106348539335",
+  appId: "1:106348539335:web:50ec676ce6d424a82c3de2"
+};
+
+try {
+  const app = initializeApp(firebaseConfig, "baladReportPreviewSettings");
+  const db = getFirestore(app);
+  const snapshot = await getDoc(doc(db, "publicContent", "report-settings"));
+  if (snapshot.exists()) {
+    window.baladReportSettings = snapshot.data();
+    window.dispatchEvent(new Event("balad-report-settings-loaded"));
+  }
+} catch (error) {
+  console.error("Unable to load central BALAD report settings:", error);
 }
 </script>
 <footer>

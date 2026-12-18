@@ -58,7 +58,7 @@ async function worker(action,payload={}){await authReady;const t=auth.currentUse
 function msg(id,text,error=false){const e=document.getElementById(id);e.textContent=text;e.className="status"+(error?" error":"");e.style.display="block"}
 function esc(v){return String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
 function ownClass(){const raw=JSON.parse(sessionStorage.getItem("staffSession")||"null");return raw?.homeroom||""}
-const DEFAULT_RESULT_MESSAGE="Dear Parent,\\n\\nYour child's result access code:\\n\\nStudent Name: {{STUDENT_NAME}}\\nAccess Code: {{ACCESS_CODE}}";
+const DEFAULT_RESULT_MESSAGE="Dear Parent,\n\nYour child's result access code:\n\nStudent Name: {{STUDENT_NAME}}\nAccess Code: {{ACCESS_CODE}}";
 let resultMessageTemplates={nurseryPrimary:DEFAULT_RESULT_MESSAGE,juniorSecondary:DEFAULT_RESULT_MESSAGE,seniorSecondary:DEFAULT_RESULT_MESSAGE};
 async function loadResultMessageTemplates(){
  try{
@@ -83,8 +83,9 @@ function resultMessageForStudent(student){
  const code=String(student?.resultAccessCode||student?.accessCode||"").trim();
  if(!code)throw new Error("This student's existing Result Access Code was not returned. Refresh the student list or ask Control to verify the code; no new code has been created.");
  return resultTemplateForClass()
-   .replace(/\\{\\{STUDENT_NAME\\}\\}/g,String(student.studentName||""))
-   .replace(/\\{\\{ACCESS_CODE\\}\\}/g,code);
+    .replace(/\\n/g,"\n")
+    .replace(/\{\{STUDENT_NAME\}\}/g,String(student.studentName||""))
+    .replace(/\{\{ACCESS_CODE\}\}/g,code);
 }
 function findStudent(id){return students.find(s=>String(s.id||s.studentId||"")===String(id));}
 function normaliseWhatsAppNumber(value){

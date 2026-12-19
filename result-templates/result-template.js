@@ -36,9 +36,14 @@
   setInfo('AGE', student.age || '—');
   setInfo('ATTENDANCE', student.attendance || '—');
   setInfo('NO. IN CLASS', student.classNumber || '—');
-  setInfo('NO. TIMES SCHOOL OPENED', student.timesSchoolOpened || student.schoolOpened || '—');
-  setInfo('NO. TIMES PRESENT', student.timesPresent || '—');
-  setInfo('NO. TIMES ABSENT', student.timesAbsent || '—');
+  const schoolOpened = student.timesSchoolOpened ?? student.schoolOpened ?? '';
+  const timesPresent = student.timesPresent ?? '';
+  const savedTimesAbsent = student.timesAbsent ?? '';
+  const calculatedTimesAbsent = schoolOpened !== '' && timesPresent !== '' && Number.isFinite(Number(schoolOpened)) && Number.isFinite(Number(timesPresent))
+    ? Math.max(0, Number(schoolOpened) - Number(timesPresent)) : savedTimesAbsent;
+  setInfo('NO. TIMES SCHOOL OPENED', schoolOpened === '' ? '—' : schoolOpened);
+  setInfo('NO. TIMES PRESENT', timesPresent === '' ? '—' : timesPresent);
+  setInfo('NO. TIMES ABSENT', calculatedTimesAbsent === '' ? '—' : calculatedTimesAbsent);
   setInfo('NEXT TERM BEGINS', payload.nextTerm || '—');
 
   const photo = document.querySelector('.photo-box');

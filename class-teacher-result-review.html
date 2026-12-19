@@ -1158,8 +1158,17 @@ document.getElementById("studentModal")
     }
   });
 
+function openPreviewPhotoDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open("balad-class-preview",1);request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("photos"))request.result.createObjectStore("photos");};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
+async function savePreviewPhotos(students){
+  let db;
+  try{
+    db=await openPreviewPhotoDB();
+    await new Promise((resolve,reject)=>{const tx=db.transaction("photos","readwrite");const store=tx.objectStore("photos");store.clear();students.forEach((student,index)=>{for(const key of ["photo","passport","passportUrl","photoUrl","studentPhoto"]){const value=student?.[key];if(typeof value==="string"&&value.startsWith("data:")){store.put(value,String(index));break;}}});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+  }catch(error){console.warn("Passport photo handoff unavailable; continuing preview without stored data-URL photos.",error);}
+  finally{if(db)db.close();}
+}
 document.getElementById("previewBtn")
-  .addEventListener("click",()=>{
+  .addEventListener("click",async()=>{
     if(!currentStudents.length){setStatus("No student result is available to preview.",true);return;}
     try {
       // Keep the handoff small: full roster objects may contain base64 photos
@@ -1179,8 +1188,9 @@ document.getElementById("previewBtn")
         return x;});
       const previewPayload={students:slimStudents,className:currentClass,term:currentTerm,session:currentSession,
         school:window.reviewSchool||"",settings:currentPayload?.settings||{}};
+      await savePreviewPhotos(currentStudents);
       sessionStorage.setItem("classResultPreview",JSON.stringify(previewPayload));
-      window.location.href="class-result-preview.html?v=20261217-3";
+      window.location.href="class-result-preview.html?v=20261219-1";
     } catch(error) {
       setStatus("Unable to prepare preview: "+(error?.message||"browser storage error"),true);
     }

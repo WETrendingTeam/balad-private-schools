@@ -143,6 +143,8 @@ const raw=sessionStorage.getItem("classResultPreview");
 let payload=null;
 try{payload=raw?JSON.parse(raw):null}catch(e){payload=null}
 const students=Array.isArray(payload?.students)?payload.students:[];
+const previewPhotos=new Map();
+async function restorePreviewPhotos(){try{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("balad-class-preview",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});await new Promise((resolve,reject)=>{const tx=db.transaction("photos","readonly");const store=tx.objectStore("photos");const req=store.getAllKeys();req.onsuccess=()=>{const keys=req.result;let remaining=keys.length;if(!remaining){resolve();return;}keys.forEach(key=>{const get=store.get(key);get.onsuccess=()=>{previewPhotos.set(Number(key),get.result);if(!--remaining)resolve();};get.onerror=()=>reject(get.error);});};req.onerror=()=>reject(req.error);});db.close();}catch(error){console.warn("Passport photo handoff unavailable",error);}}
 const select=document.getElementById("studentSelect");
 const result=document.getElementById("result");
 const empty=document.getElementById("empty");
@@ -222,7 +224,10 @@ function render(){
  const attendance=student.attendance;
  const schoolDays=window.baladReportSettings?.daysSchoolOpened??student.schoolDays??student.timesSchoolOpened??student.daysSchoolOpened??"";
  const presentDays=student.presentDays??student.timesPresent??student.daysPresent??"";
- const absentDays=student.absentDays??student.timesAbsent??student.daysAbsent??"";
+ const savedAbsentDays=student.absentDays??student.timesAbsent??student.daysAbsent??"";
+ const hasOpened=schoolDays!==""&&Number.isFinite(Number(schoolDays));
+ const hasPresent=presentDays!==""&&Number.isFinite(Number(presentDays));
+ const absentDays=hasOpened&&hasPresent?Math.max(0,Number(schoolDays)-Number(presentDays)):savedAbsentDays;
  const attendanceSummary=typeof attendance==="string"?attendance:(attendance?.summary||attendance?.percentage||"");
  const attendanceRate=schoolDays!==""&&presentDays!==""&&Number(schoolDays)>0
    ? `${presentDays}/${schoolDays} (${(Number(presentDays)/Number(schoolDays)*100).toFixed(1)}%)`
@@ -233,7 +238,7 @@ function render(){
  document.getElementById("absentDays").textContent=absentDays||"—";
  document.getElementById("nextTerm").textContent=window.baladReportSettings?.nextTermBegins??payload.settings?.nextTerm??student.nextTerm??student.nextTermBegins??payload.nextTerm??"—";
  const photo=document.querySelector(".passport");
- const photoUrl=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto;
+ const photoUrl=student.photo||student.passport||student.passportUrl||student.photoUrl||student.studentPhoto||previewPhotos.get(Number(select.value)||0);
  if(photo){if(photoUrl){photo.src=photoUrl;photo.style.display="block";}else{photo.removeAttribute("src");photo.alt="No student photo";}}
  const escAssessment=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[ch]));
  const assessmentRows=value=>{
@@ -294,7 +299,7 @@ window.addEventListener("balad-report-settings-loaded",render);
 if(students.length){
  empty.style.display="none"; result.style.display="block";
  students.forEach((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=s.studentName||"Student "+(i+1);select.appendChild(o)});
- select.addEventListener("change",render); render();
+ select.addEventListener("change",render); render(); restorePreviewPhotos().then(render);
 }else{
  select.style.display="none";
 }

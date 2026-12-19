@@ -54,9 +54,9 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
   <strong id="previewHeading">Class Result Preview</strong>
   <div>
     <select id="studentSelect"></select>
-    <button onclick="window.print()">Print Preview</button>
-    <button type="button" onclick="window.print()">Save / Download PDF</button>
-    <button onclick="history.back()">Back</button>
+    <button type="button" id="printPreviewBtn">Print Preview</button>
+    <button type="button" id="savePdfBtn">Save / Download PDF</button>
+    <button type="button" id="backBtn">Back</button>
   </div>
 </div>
 <main class="sheet">
@@ -337,5 +337,27 @@ try {
     <div class="site-footer-developer">Web developer: <a href="https://wa.me/2349164435249" target="_blank" rel="noopener noreferrer">Lade</a></div>
   </div>
 </footer>
+
+<script>
+/* Use explicit click listeners so both report actions work in iPad/iPhone Safari. */
+(function () {
+  const printReport = function (event) {
+    if (event) event.preventDefault();
+    window.focus();
+    window.print();
+  };
+  const printButton = document.getElementById("printPreviewBtn");
+  const saveButton = document.getElementById("savePdfBtn");
+  const backButton = document.getElementById("backBtn");
+
+  if (printButton) printButton.addEventListener("click", printReport);
+  if (saveButton) saveButton.addEventListener("click", printReport);
+  if (backButton) backButton.addEventListener("click", function (event) {
+    event.preventDefault();
+    window.history.back();
+  });
+})();
+</script>
+
 </body>
 </html>

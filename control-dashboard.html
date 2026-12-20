@@ -2199,45 +2199,6 @@ Protected system information for CONTROL001.
 <p id="reportSettingsStatus" style="font-size:11px;color:var(--muted);margin-top:10px" aria-live="polite"></p>
 </div>
 </div>
-<div class="card" style="margin-bottom:18px">
-<div class="card-body">
-<h2 style="font-size:16px;color:var(--green-deep);margin-bottom:6px">WhatsApp Result Access Messages</h2>
-<p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.5">Edit the message teachers will share with parents. Use {{STUDENT_NAME}} and {{ACCESS_CODE}} exactly as written. These are ordinary WhatsApp links; messages are never sent automatically.</p>
-<div class="form-grid">
-<div class="field">
-<label for="waTemplatePrimary">Nursery &amp; Primary</label>
-<textarea class="input" id="waTemplatePrimary" rows="5" style="min-height:130px">Dear Parent,
-
-Your child's result access code:
-
-Student Name: {{STUDENT_NAME}}
-Access Code: {{ACCESS_CODE}}</textarea>
-</div>
-<div class="field">
-<label for="waTemplateJunior">Junior Secondary (JSS)</label>
-<textarea class="input" id="waTemplateJunior" rows="5" style="min-height:130px">Dear Parent,
-
-Your child's result access code:
-
-Student Name: {{STUDENT_NAME}}
-Access Code: {{ACCESS_CODE}}</textarea>
-</div>
-<div class="field" style="grid-column:1/-1">
-<label for="waTemplateSenior">Senior Secondary / College (SSS)</label>
-<textarea class="input" id="waTemplateSenior" rows="5" style="min-height:130px">Dear Parent,
-
-Your child's result access code:
-
-Student Name: {{STUDENT_NAME}}
-Access Code: {{ACCESS_CODE}}</textarea>
-</div>
-</div>
-<div style="display:flex;justify-content:flex-end;margin-top:16px">
-<button class="btn btn-primary" id="saveWhatsAppTemplatesBtn" type="button" onclick="saveWhatsAppTemplates()">Save WhatsApp Templates</button>
-</div>
-<p id="whatsAppTemplatesStatus" style="font-size:11px;color:var(--muted);margin-top:10px" aria-live="polite"></p>
-</div>
-</div>
 <div class="card">
 <div class="card-body">
 <div class="form-grid">
@@ -2684,56 +2645,6 @@ window.saveReportSheetSettings=async function(){
     if(button){button.disabled=false;button.textContent="Save Report Information";}
   }
 };
-
-// WhatsApp result-message templates are stored separately from student/result records.
-const WHATSAPP_TEMPLATE_SETTINGS_ID="whatsapp-result-message-templates";
-const DEFAULT_WHATSAPP_TEMPLATE="Dear Parent,\\n\\nYour child's result access code:\\n\\nStudent Name: {{STUDENT_NAME}}\\nAccess Code: {{ACCESS_CODE}}";
-window.loadWhatsAppTemplates=async function(){
-  const status=document.getElementById("whatsAppTemplatesStatus");
-  try{
-    const snap=await getDoc(doc(db,"publicContent",WHATSAPP_TEMPLATE_SETTINGS_ID));
-    const saved=snap.exists()?snap.data():{};
-    document.getElementById("waTemplatePrimary").value=saved.nurseryPrimary||DEFAULT_WHATSAPP_TEMPLATE;
-    document.getElementById("waTemplateJunior").value=saved.juniorSecondary||DEFAULT_WHATSAPP_TEMPLATE;
-    document.getElementById("waTemplateSenior").value=saved.seniorSecondary||DEFAULT_WHATSAPP_TEMPLATE;
-    if(status)status.textContent="Saved WhatsApp message templates loaded.";
-  }catch(error){
-    console.error("Unable to load WhatsApp templates:",error);
-    if(status)status.textContent="Unable to load saved templates. You can still edit and try again.";
-  }
-};
-window.saveWhatsAppTemplates=async function(){
-  const button=document.getElementById("saveWhatsAppTemplatesBtn");
-  const status=document.getElementById("whatsAppTemplatesStatus");
-  const nurseryPrimary=document.getElementById("waTemplatePrimary").value;
-  const juniorSecondary=document.getElementById("waTemplateJunior").value;
-  const seniorSecondary=document.getElementById("waTemplateSenior").value;
-  const all=[nurseryPrimary,juniorSecondary,seniorSecondary];
-  if(all.some(x=>!x.trim())){
-    if(status)status.textContent="Please complete all three message templates.";
-    return;
-  }
-  if(all.some(x=>!x.includes("{{STUDENT_NAME}}")||!x.includes("{{ACCESS_CODE}}"))){
-    if(status)status.textContent="Each template must include both {{STUDENT_NAME}} and {{ACCESS_CODE}}.";
-    return;
-  }
-  try{
-    if(button){button.disabled=true;button.textContent="Saving…";}
-    await setDoc(doc(db,"publicContent",WHATSAPP_TEMPLATE_SETTINGS_ID),{
-      type:"whatsappResultMessageTemplates",
-      nurseryPrimary,juniorSecondary,seniorSecondary,
-      updatedAt:serverTimestamp()
-    },{merge:true});
-    if(status)status.textContent="Saved. Teachers will use the updated message templates.";
-    toast("WhatsApp message templates saved.");
-  }catch(error){
-    console.error("Unable to save WhatsApp templates:",error);
-    if(status)status.textContent=error?.message||"Unable to save WhatsApp templates.";
-    toast("Unable to save WhatsApp message templates.");
-  }finally{
-    if(button){button.disabled=false;button.textContent="Save WhatsApp Templates";}
-  }
-};
 let storage;
 async function getCmsStorage(){
   if(!storage){
@@ -2888,7 +2799,6 @@ const titles={
 window.showSection=function(section){
 
  currentSection=section;
- if(section==="settings" && typeof window.loadWhatsAppTemplates==="function") window.loadWhatsAppTemplates();
 
  document
  .querySelectorAll(".page-section")
@@ -3511,6 +3421,12 @@ ${
 class="mini-btn primary"
 onclick="editAssignment('${escAttr(s.uid||s.id||"")}')">
 Manage
+</button>
+
+<button
+class="mini-btn"
+onclick="editStaffName('${escAttr(s.uid||s.id||"")}')">
+Edit Name
 </button>
 
 <button
@@ -4916,6 +4832,30 @@ async function(){
 
  }
 
+};
+
+
+/*
+==================================================
+EDIT STAFF NAME — NAME FIELD ONLY
+==================================================
+*/
+
+window.editStaffName=async function(uid){
+ const s=staffData.find(x=>(x.uid||x.id)===uid);
+ if(!s)return;
+ const nextName=prompt("Enter the correct staff name:",s.name||"");
+ if(nextName===null)return;
+ const name=nextName.trim();
+ if(!name){toast("Staff name cannot be empty.");return;}
+ if(name===(s.name||""))return;
+ try{
+   await worker("update_staff_profile",{uid,name});
+   toast("Staff name updated.");
+   await loadStaff();
+ }catch(e){
+   toast(e.message||"Unable to update staff name.");
+ }
 };
 
 

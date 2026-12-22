@@ -11,7 +11,7 @@
 body{margin:0;background:#ddd;font-family:Arial,Helvetica,sans-serif;color:#17221e}
 .toolbar{max-width:1100px;margin:18px auto;padding:0 16px;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .toolbar select,.toolbar button{padding:10px 12px;border:1px solid #999;border-radius:7px;background:#fff}
-.toolbar button{cursor:pointer;background:#075c43;color:#fff;border:0}.toolbar>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar button:disabled{opacity:.6;cursor:wait}
+.toolbar button{cursor:pointer;background:#075c43;color:#fff;border:0}
 .sheet{width:210mm;min-height:297mm;margin:20px auto;padding:10mm;background:#f7f0df;border:2px solid #075c43;box-sizing:border-box}
 .header{display:grid;grid-template-columns:100px 1fr 90px;align-items:center;gap:10px}
 .logo{width:90px;height:90px;object-fit:contain}
@@ -50,14 +50,12 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
 </style>
 </head>
 <body>
-<div class="toolbar" id="reportToolbar">
+<div class="toolbar">
   <strong id="previewHeading">Class Result Preview</strong>
   <div>
     <select id="studentSelect"></select>
-    <button type="button" id="printPreviewBtn">Print</button>
-    <button type="button" id="savePdfBtn">Download PDF</button>
-    <button type="button" id="saveImageBtn">Save as Image</button>
-    <button type="button" id="backBtn">Back</button>
+    <button onclick="window.print()">Print Preview</button>
+    <button onclick="history.back()">Back</button>
   </div>
 </div>
 <main class="sheet">
@@ -82,7 +80,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
       <div><b>TERM:</b> <span id="term">—</span></div>
       <div><b>NAME OF STUDENT:</b> <span id="studentName">—</span></div>
       <div><b>CLASS:</b> <span id="studentClass">—</span></div>
-      <div><b>DEPARTMENT:</b> <span id="studentDepartment">—</span></div>
+      <div id="studentDepartmentRow"><b>DEPARTMENT:</b> <span id="studentDepartment">—</span></div>
       <div><b>GENDER:</b> <span id="studentGender">—</span></div>
       <div><b>AGE:</b> <span id="studentAge">—</span></div>
       <div><b>ATTENDANCE:</b> <span id="studentAttendance">—</span></div>
@@ -115,7 +113,7 @@ th,td{border:1px solid #999;padding:4px;text-align:center}
         <div class="assessment-card-title">GRADE REFERENCE</div>
         <div class="assessment-card-body"><table class="grade-reference-table">
            <thead><tr><th>GRADE</th><th>REFERENCE RANGE</th></tr></thead>
-           <tbody>
+           <tbody id="gradeReferenceBody">
              <tr><td><b>A1</b></td><td>75–100</td></tr><tr><td><b>B2</b></td><td>70–74</td></tr>
              <tr><td><b>B3</b></td><td>65–69</td></tr><tr><td><b>C4</b></td><td>60–64</td></tr>
              <tr><td><b>C5</b></td><td>55–59</td></tr><tr><td><b>C6</b></td><td>50–54</td></tr>
@@ -209,6 +207,26 @@ function render(){
    (sectionHint.includes("junior")?"junior":sectionHint.includes("senior")?"senior":
    (schoolHint.includes("college")||schoolHint.includes("secondary")?"senior":"primary"));
  const primary=section==="primary";
+ document.getElementById("studentDepartmentRow").style.display=primary?"none":"";
+ if(primary){
+   document.getElementById("gradeReferenceBody").innerHTML=`
+     <tr><td><b>A++</b></td><td>100–91</td></tr>
+     <tr><td><b>A+</b></td><td>90–81</td></tr>
+     <tr><td><b>A</b></td><td>80–70</td></tr>
+     <tr><td><b>B</b></td><td>69–60</td></tr>
+     <tr><td><b>C</b></td><td>59–55</td></tr>
+     <tr><td><b>C</b></td><td>54–50</td></tr>
+     <tr><td><b>D</b></td><td>49–45</td></tr>
+     <tr><td><b>E</b></td><td>45–40</td></tr>
+     <tr><td><b>F</b></td><td>&lt;40</td></tr>`;
+ }else{
+   document.getElementById("gradeReferenceBody").innerHTML=`
+     <tr><td><b>A1</b></td><td>75–100</td></tr><tr><td><b>B2</b></td><td>70–74</td></tr>
+     <tr><td><b>B3</b></td><td>65–69</td></tr><tr><td><b>C4</b></td><td>60–64</td></tr>
+     <tr><td><b>C5</b></td><td>55–59</td></tr><tr><td><b>C6</b></td><td>50–54</td></tr>
+     <tr><td><b>D7</b></td><td>45–49</td></tr><tr><td><b>E8</b></td><td>40–44</td></tr>
+     <tr><td><b>F9</b></td><td>0–39</td></tr>`;
+ }
  const school=primary?"BALAD NURSERY AND PRIMARY SCHOOLS":"BALAD COMPREHENSIVE COLLEGE";
  document.getElementById("schoolName").textContent=school;
  document.getElementById("footer").textContent="© "+school;
@@ -338,70 +356,5 @@ try {
     <div class="site-footer-developer">Web developer: <a href="https://wa.me/2349164435249" target="_blank" rel="noopener noreferrer">Lade</a></div>
   </div>
 </footer>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script>
-(function(){
-  const byId=id=>document.getElementById(id);
-  const printBtn=byId('printPreviewBtn'), pdfBtn=byId('savePdfBtn'), imageBtn=byId('saveImageBtn'), backBtn=byId('backBtn');
-  const sheet=()=>byId('result');
-  function filename(ext){
-    const name=(byId('studentName')?.textContent||'Student-Result').trim().replace(/[^a-z0-9_-]+/gi,'_');
-    return 'BALAD_'+name+'_Result.'+ext;
-  }
-  function downloadBlob(blob,name){
-    const url=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);
-  }
-  async function capture(){
-    if(!window.html2canvas) throw new Error('The report export library did not load. Check your internet connection and try again.');
-    if(!sheet()||sheet().style.display==='none') throw new Error('There is no student report to export.');
-    return await window.html2canvas(sheet(),{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#f7f0df',logging:false,windowWidth:Math.max(document.documentElement.clientWidth,sheet().scrollWidth)});
-  }
-  function busy(btn,on,label){if(!btn)return;btn.disabled=on;if(on){btn.dataset.oldText=btn.textContent;btn.textContent=label;}else if(btn.dataset.oldText){btn.textContent=btn.dataset.oldText;delete btn.dataset.oldText;}}
-  if(printBtn) printBtn.addEventListener('click',()=>{window.focus();window.print();});
-  if(backBtn) backBtn.addEventListener('click',()=>window.history.back());
-  if(pdfBtn) pdfBtn.addEventListener('click',async()=>{
-    busy(pdfBtn,true,'Preparing PDF…');
-    try{
-      if(!window.jspdf?.jsPDF) throw new Error('The PDF library did not load. Check your internet connection and try again.');
-      const canvas=await capture();
-      const {jsPDF}=window.jspdf; const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
-      const pageW=210,pageH=297,pxPerMm=canvas.width/pageW,chunkH=Math.floor(pageH*pxPerMm);
-      let y=0,page=0;
-      while(y<canvas.height){
-        const h=Math.min(chunkH,canvas.height-y),part=document.createElement('canvas');
-        part.width=canvas.width;part.height=h;
-        part.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
-        if(page++) pdf.addPage('a4','portrait');
-        const data=part.toDataURL('image/jpeg',0.94);
-        pdf.addImage(data,'JPEG',0,0,pageW,h/pxPerMm,undefined,'FAST');
-        y+=h;
-      }
-      pdf.save(filename('pdf'));
-    }catch(e){alert(e.message||'Unable to create the PDF.');}
-    finally{busy(pdfBtn,false);}
-  });
-  if(imageBtn) imageBtn.addEventListener('click',async()=>{
-    busy(imageBtn,true,'Preparing image…');
-    try{
-      const canvas=await capture();
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-      if(!blob) throw new Error('Unable to create the report image.');
-      const file=new File([blob],filename('png'),{type:'image/png'});
-      if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){
-        await navigator.share({files:[file],title:'BALAD Student Result',text:'Student result report'});
-      }else{
-        downloadBlob(blob,filename('png'));
-        alert('The report image has been downloaded. Open it in Downloads, then use Share → Save Image to add it to Photos.');
-      }
-    }catch(e){if(e.name!=='AbortError')alert(e.message||'Unable to save the report image.');}
-    finally{busy(imageBtn,false);}
-  });
-})();
-</script>
-
 </body>
 </html>

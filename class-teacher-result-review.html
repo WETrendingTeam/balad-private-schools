@@ -422,6 +422,7 @@ td.name,th.name{text-align:left}
 </table>
 </div>
 <div class="actions">
+<button class="secondary" id="generateCommentsBtn" disabled type="button">Generate Comments</button>
 <button class="secondary" disabled="" id="previewBtn">Preview Result</button>
 <button class="danger" disabled="" id="finalizeBtn">Finalize Class Result</button>
 </div>
@@ -446,6 +447,7 @@ td.name,th.name{text-align:left}
 </div>
 <div class="detail-grid" style="margin:12px 0">
 <div class="detail" style="grid-column:1/-1"><label for="studentTeacherRemark">Class Teacher's Remark (individual student)</label><textarea id="studentTeacherRemark" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea></div>
+<div class="detail" id="studentOfficialCommentField" style="grid-column:1/-1"><label id="studentOfficialCommentLabel" for="studentOfficialComment">Principal's Comment</label><textarea id="studentOfficialComment" rows="2" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></textarea><small id="studentCommentReviewFlag"></small></div>
 <div class="detail" style="grid-column:1/-1"><label>Subjects Offered by This Student (select only the student's actual subjects)</label><div id="studentOfferedSubjects" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;padding:9px;border:1px solid #d8d2c4;border-radius:6px;max-height:180px;overflow:auto"></div><small>These selections determine this student's expected subject count and average. The full class catalogue remains unchanged.</small></div>
 <div class="detail"><label>Affective Domain</label><div id="studentAffective" style="display:grid;gap:6px"></div></div>
 <div class="detail"><label id="studentPsychomotorLabel">Psychomotor Domain</label><div id="studentPsychomotor" style="display:grid;gap:6px"></div></div>
@@ -604,7 +606,7 @@ function expectedForStudent(student){
   const n=Number(student.expectedSubjectCount||0);
   if(n>0) return n;
   const cls=String(student.className||currentClass||"").replace(/\s+/g,"").toUpperCase();
-  return cls==="SS1"?14:cls==="SS2"?13:cls==="SS3"?10:0;
+  return cls==="SS1"?14:cls==="SS2"?13:cls==="SS3"?9:0;
 }
 function isComplete(student){
   const expected=expectedForStudent(student);
@@ -711,6 +713,8 @@ function updateSummary(students,status){
 
   document.getElementById("finalizeBtn").disabled=!canFinalize;
   document.getElementById("previewBtn").disabled=students.length===0;
+  const generate=document.getElementById("generateCommentsBtn");
+  if(generate) generate.disabled=students.length===0 || complete!==students.length;
 }
 
 let currentStudents=[];
@@ -939,6 +943,10 @@ function openStudent(student){
   if(!student) return;
   currentAssessmentStudent=student;
   document.getElementById("studentTeacherRemark").value=student.teacherRemark||student.classTeacherRemark||"";
+  const isCollegeComment=/^(JSS|SS)/i.test(student.className || currentClass || "");
+  document.getElementById("studentOfficialCommentLabel").textContent=isCollegeComment?"Principal's Comment":"Head Teacher's Comment";
+  document.getElementById("studentOfficialComment").value=isCollegeComment?(student.principalComment||""):(student.headTeacherComment||"");
+  document.getElementById("studentCommentReviewFlag").textContent=student.commentNeedsReview?"Result changed after generation — please review this comment.":"";
   const isPrimary = !/^(JSS|SS)/i.test(student.className || currentClass || "");
   const affectiveItems = isPrimary
     ? ["Punctuality","Attendance","Neatness","Honesty","Obedience","Respect","Cooperation","Self-control","Responsibility","Attentiveness","Perseverance","Confidence"]
@@ -1087,6 +1095,19 @@ async function finalizeClass(){
   }
 }
 
+document.getElementById("generateCommentsBtn")?.addEventListener("click",async()=>{
+  if(!currentClass || !currentStudents.length || currentStudents.some(s=>!isComplete(s))){setStatus("Comments are locked until every student has completed all expected subjects.",true);return;}
+  const button=document.getElementById("generateCommentsBtn");
+  if(!confirm("Generate the official comments for every student in this class? Existing generated comments will be replaced."))return;
+  button.disabled=true;button.textContent="Generating...";
+  try{
+    const data=await worker("generate_class_result_comments",{className:currentClass,term:currentTerm,session:currentSession,school:window.reviewSchool||""});
+    setStatus(data.message||"Comments generated.");
+    await loadClassResults();
+  }catch(e){setStatus(e.message,true);}
+  finally{button.textContent="Generate Comments";button.disabled=currentStudents.length===0||currentStudents.some(s=>!isComplete(s));}
+});
+
 document.getElementById("saveSharedSettings")?.addEventListener("click",async()=>{
   const button=document.getElementById("saveSharedSettings"), status=document.getElementById("sharedSettingsStatus");
   button.disabled=true;status.textContent="Saving...";
@@ -1118,6 +1139,9 @@ document.getElementById("saveStudentAssessment")?.addEventListener("click",async
       studentId:currentAssessmentStudent.studentDocId||currentAssessmentStudent.id||currentAssessmentStudent.studentId,
       assessment:{
         teacherRemark:document.getElementById("studentTeacherRemark").value.trim(),
+        principalComment:/^(JSS|SS)/i.test(currentAssessmentStudent.className || currentClass || "")?document.getElementById("studentOfficialComment").value.trim():undefined,
+        headTeacherComment:/^(JSS|SS)/i.test(currentAssessmentStudent.className || currentClass || "")?undefined:document.getElementById("studentOfficialComment").value.trim(),
+        commentNeedsReview:false,
         affective:Object.fromEntries([...document.querySelectorAll("#studentAffective select[data-assessment-item]")].filter(x=>x.value).map(x=>[x.dataset.assessmentItem,x.value])),
         psychomotor:Object.fromEntries([...document.querySelectorAll("#studentPsychomotor select[data-assessment-item]")].filter(x=>x.value).map(x=>[x.dataset.assessmentItem,x.value])),
         registeredSubjects:[...document.querySelectorAll("#studentOfferedSubjects input[data-offered-subject]:checked")].map(x=>x.dataset.offeredSubject),

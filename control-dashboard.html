@@ -1278,6 +1278,9 @@ Results
 Parent Notifications
 </button>
 <div class="nav-label">SYSTEM</div>
+<button class="nav-btn" data-section="recovery">
+Student Class Recovery
+</button>
 <button class="nav-btn" data-section="audit">
 Audit Logs
 </button>
@@ -2129,6 +2132,21 @@ Open →
 </div>
 </section>
 
+<section class="page-section" id="section-recovery">
+ <div class="panel" style="max-width:900px">
+  <h2>Restore missing student profiles</h2>
+  <p>This tool checks surviving student result and attendance records for names and class details that can be safely matched to existing student document IDs. It does not recreate or change result scores.</p>
+  <p><strong>Step 1:</strong> Preview what can be recovered. Nothing is written during preview.</p>
+  <button class="btn primary" id="previewStudentRecoveryBtn" type="button">Preview recovery</button>
+  <div id="studentRecoveryPreview" style="margin-top:16px"></div>
+  <div id="studentRecoveryApplyWrap" style="display:none;margin-top:16px">
+   <p><strong>Step 2:</strong> Restore only the uniquely matched missing fields listed in the preview. Existing profile fields and all result records remain untouched.</p>
+   <button class="btn danger" id="applyStudentRecoveryBtn" type="button">Restore students to their classes</button>
+  </div>
+  <div id="studentRecoveryStatus" role="status" style="margin-top:12px"></div>
+ </div>
+</section>
+
 <section class="page-section" id="section-audit">
 <div class="section-head">
 <div>
@@ -2790,6 +2808,7 @@ const titles={
  subjects:"Subjects",
  results:"Result Management",
  notifications:"Parent Notifications",
+ recovery:"Student Class Recovery",
  audit:"Audit Logs",
  settings:"Control Settings",
  content:"Content Management"
@@ -3088,6 +3107,41 @@ async function worker(action,payload={}){
  return data;
 }
 
+
+async function previewStudentRecovery(){
+ const status=document.getElementById("studentRecoveryStatus");
+ const output=document.getElementById("studentRecoveryPreview");
+ const applyWrap=document.getElementById("studentRecoveryApplyWrap");
+ status.textContent="Checking existing students, results and attendance for missing class assignments…";
+ output.innerHTML=""; applyWrap.style.display="none";
+ try{
+  const response=await worker("restore_student_profiles_from_results",{confirmRestore:false});
+  const d=response.data||response.result||response;
+  window.__baladStudentRecoveryPreview=d;
+  const conflicts=Array.isArray(d.conflicts)?d.conflicts:[];
+  const items=Array.isArray(d.items)?d.items:[];
+  output.innerHTML=`<p><strong>Student documents read:</strong> ${Number(d.studentDocumentsRead||0)}</p><p><strong>Existing result records read:</strong> ${Number(d.resultRecordsRead||0)}</p><p><strong>Attendance records read:</strong> ${Number(d.attendanceRecordsRead||0)}</p><p><strong>Students with one safely matched missing class:</strong> ${items.length}</p><p><strong>Conflicting records skipped:</strong> ${conflicts.length}</p>`+
+   (items.length?`<details><summary>Class assignments to restore (${items.length} profiles)</summary><ul>${items.map(x=>`<li>${String(x.studentDocId||"").replace(/[&<>"']/g," ")}: ${`class: ${x.classToRestore}`}</li>`).join("")}</ul></details>`:"<p>No students with one unambiguous missing class were found in the surviving result/attendance records.</p>")+
+   (conflicts.length?`<details><summary>Conflicts requiring review (${conflicts.length})</summary><pre>${JSON.stringify(conflicts,null,2).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}</pre></details>`:"");
+  applyWrap.style.display=items.length?"block":"none";
+  status.textContent="Preview complete. No database records were changed.";
+ }catch(e){status.textContent=e.message||String(e);}
+}
+async function applyStudentRecovery(){
+ const status=document.getElementById("studentRecoveryStatus");
+ const preview=window.__baladStudentRecoveryPreview;
+ if(!preview||!Array.isArray(preview.items)||!preview.items.length){status.textContent="Run Preview recovery first.";return;}
+ if(!confirm(`Return ${preview.items.length} existing students to the uniquely matched classes? Only missing className fields will be restored. Existing class assignments, names, parent details, results and scores will not be changed.`))return;
+ status.textContent="Restoring missing class assignments…";
+ try{
+  const response=await worker("restore_student_profiles_from_results",{confirmRestore:true});
+  const d=response.data||response.result||response;
+  status.textContent=`Restoration finished. ${Number(d.profilesRestored||0)} students returned to their classes. Names, parent details, existing class assignments, results and scores were not changed.`;
+  document.getElementById("studentRecoveryApplyWrap").style.display="none";
+ }catch(e){status.textContent=e.message||String(e);}
+}
+document.getElementById("previewStudentRecoveryBtn")?.addEventListener("click",previewStudentRecovery);
+document.getElementById("applyStudentRecoveryBtn")?.addEventListener("click",applyStudentRecovery);
 
 /*
 ==================================================
@@ -3421,12 +3475,6 @@ ${
 class="mini-btn primary"
 onclick="editAssignment('${escAttr(s.uid||s.id||"")}')">
 Manage
-</button>
-
-<button
-class="mini-btn"
-onclick="editStaffName('${escAttr(s.uid||s.id||"")}')">
-Edit Name
 </button>
 
 <button
@@ -4832,30 +4880,6 @@ async function(){
 
  }
 
-};
-
-
-/*
-==================================================
-EDIT STAFF NAME — NAME FIELD ONLY
-==================================================
-*/
-
-window.editStaffName=async function(uid){
- const s=staffData.find(x=>(x.uid||x.id)===uid);
- if(!s)return;
- const nextName=prompt("Enter the correct staff name:",s.name||"");
- if(nextName===null)return;
- const name=nextName.trim();
- if(!name){toast("Staff name cannot be empty.");return;}
- if(name===(s.name||""))return;
- try{
-   await worker("update_staff_profile",{uid,name});
-   toast("Staff name updated.");
-   await loadStaff();
- }catch(e){
-   toast(e.message||"Unable to update staff name.");
- }
 };
 
 

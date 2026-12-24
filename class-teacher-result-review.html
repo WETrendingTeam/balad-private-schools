@@ -422,7 +422,6 @@ td.name,th.name{text-align:left}
 </table>
 </div>
 <div class="actions">
-<button class="secondary" id="generateCommentsBtn" disabled type="button">Generate Comments</button>
 <button class="secondary" disabled="" id="previewBtn">Preview Result</button>
 <button class="danger" disabled="" id="finalizeBtn">Finalize Class Result</button>
 </div>
@@ -713,8 +712,6 @@ function updateSummary(students,status){
 
   document.getElementById("finalizeBtn").disabled=!canFinalize;
   document.getElementById("previewBtn").disabled=students.length===0;
-  const generate=document.getElementById("generateCommentsBtn");
-  if(generate) generate.disabled=students.length===0 || complete!==students.length;
 }
 
 let currentStudents=[];
@@ -1094,19 +1091,6 @@ async function finalizeClass(){
     button.textContent="Finalize Class Result";
   }
 }
-
-document.getElementById("generateCommentsBtn")?.addEventListener("click",async()=>{
-  if(!currentClass || !currentStudents.length || currentStudents.some(s=>!isComplete(s))){setStatus("Comments are locked until every student has completed all expected subjects.",true);return;}
-  const button=document.getElementById("generateCommentsBtn");
-  if(!confirm("Generate the official comments for every student in this class? Existing generated comments will be replaced."))return;
-  button.disabled=true;button.textContent="Generating...";
-  try{
-    const data=await worker("generate_class_result_comments",{className:currentClass,term:currentTerm,session:currentSession,school:window.reviewSchool||""});
-    setStatus(data.message||"Comments generated.");
-    await loadClassResults();
-  }catch(e){setStatus(e.message,true);}
-  finally{button.textContent="Generate Comments";button.disabled=currentStudents.length===0||currentStudents.some(s=>!isComplete(s));}
-});
 
 document.getElementById("saveSharedSettings")?.addEventListener("click",async()=>{
   const button=document.getElementById("saveSharedSettings"), status=document.getElementById("sharedSettingsStatus");

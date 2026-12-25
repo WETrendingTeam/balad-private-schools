@@ -2157,6 +2157,13 @@ Open →
    <button class="btn" id="applyIdentityRecoveryBtn" type="button" disabled>Restore missing details</button>
   </div>
   <div id="identityRecoveryPreview" style="margin-top:16px"></div>
+  <div style="border-top:1px solid var(--border,#ddd);margin-top:18px;padding-top:16px">
+   <h3>Enter identity manually</h3>
+   <p>Use this when no surviving record contains the student's name. This updates the existing Student ID; it does not create a new profile or change results.</p>
+   <div class="field"><label for="manualIdentityStudentName">Student full name</label><input class="input" id="manualIdentityStudentName" autocomplete="off" placeholder="Enter the student's full name"></div>
+   <div class="field" style="margin-top:10px"><label for="manualIdentityAdmission">Admission number (if available)</label><input class="input" id="manualIdentityAdmission" autocomplete="off" placeholder="Enter admission number"></div>
+   <button class="btn primary" id="saveManualIdentityBtn" type="button" style="margin-top:12px">Save to existing student profile</button>
+  </div>
   <div id="identityRecoveryStatus" role="status" style="margin-top:12px"></div>
  </div>
 </section>
@@ -3170,8 +3177,10 @@ async function previewIdentityRecovery(){
   const d=await worker("recover_student_identity",{studentId:id});
   __baladIdentityRecoveryPreview=d;
   const esc=v=>String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const listCandidates=(label,values)=>`<div style="margin-top:10px"><strong>${label} (${values.length})</strong>${values.length?`<ul>${values.map(v=>`<li>${esc(v)}</li>`).join("")}</ul>`:`<p>None found</p>`}</div>`;
-  output.innerHTML=`<div class="notice"><p><strong>Student ID:</strong> ${esc(d.studentId)}</p><p><strong>Class:</strong> ${esc(d.className||"Not recorded")}</p><p><strong>Linked result records:</strong> ${Number(d.resultRecordsMatched||0)}</p><p><strong>Linked attendance records:</strong> ${Number(d.attendanceRecordsMatched||0)}</p><p><strong>Current name:</strong> ${esc(d.existingName||"Missing")}</p>${listCandidates("Names found",d.nameCandidates||[])}<p><strong>Current admission number:</strong> ${esc(d.existingAdmission||"Missing")}</p>${listCandidates("Admission numbers found",d.admissionCandidates||[])}<p><strong>Result:</strong> ${esc(d.message)}</p></div>`;
+  output.innerHTML=`<div class="notice"><p><strong>Student ID:</strong> ${esc(d.studentId)}</p><p><strong>Class:</strong> ${esc(d.className||"Not recorded")}</p><p><strong>Linked result records found:</strong> ${Number(d.resultRecordsMatched||0)}</p><p><strong>Current name:</strong> ${esc(d.existingName||"Missing")}</p><p><strong>Recovered name:</strong> ${esc(d.recoveredName||"No unique match")}</p><p><strong>Current admission number:</strong> ${esc(d.existingAdmission||"Missing")}</p><p><strong>Recovered admission number:</strong> ${esc(d.recoveredAdmissionNumber||"No unique match")}</p><p><strong>Result:</strong> ${esc(d.message)}</p></div>`;
+  if(d.conflicts&&(d.conflicts.names?.length||d.conflicts.admissionNumbers?.length)){
+   output.innerHTML+=`<p class="student-import-error">Conflicting identity values found. No automatic restoration is allowed.</p>`;
+  }
   apply.disabled=!d.safeToRestore;
   status.textContent=d.safeToRestore?"Review the recovered details, then choose Restore missing details.":"Preview finished. No database changes were made.";
  }catch(e){status.textContent=e.message||String(e);}
@@ -3191,6 +3200,25 @@ async function applyIdentityRecovery(){
 }
 document.getElementById("previewIdentityRecoveryBtn")?.addEventListener("click",previewIdentityRecovery);
 document.getElementById("applyIdentityRecoveryBtn")?.addEventListener("click",applyIdentityRecovery);
+async function saveManualStudentIdentity(){
+ const id=document.getElementById("identityRecoveryStudentId").value.trim();
+ const name=document.getElementById("manualIdentityStudentName").value.trim();
+ const admission=document.getElementById("manualIdentityAdmission").value.trim();
+ const status=document.getElementById("identityRecoveryStatus");
+ if(!id){status.textContent="Enter the existing Student ID first.";return;}
+ if(!name){status.textContent="Enter the student's full name.";return;}
+ if(!confirm(`Save ${name} to existing Student ID ${id}? This will update only identity fields on that existing profile. Results and scores will not be changed.`))return;
+ status.textContent="Saving identity to the existing student profile…";
+ try{
+  const response=await worker("save_student_identity_manually",{studentId:id,studentName:name,admissionNumber:admission});
+  const d=response.data||response.result||response;
+  status.textContent=d.message||"Identity saved to the existing student profile.";
+  document.getElementById("manualIdentityStudentName").value="";
+  document.getElementById("manualIdentityAdmission").value="";
+  await previewIdentityRecovery();
+ }catch(e){status.textContent=e.message||String(e);}
+}
+document.getElementById("saveManualIdentityBtn")?.addEventListener("click",saveManualStudentIdentity);
 
 /*
 ==================================================

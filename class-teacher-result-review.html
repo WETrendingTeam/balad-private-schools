@@ -422,9 +422,15 @@ td.name,th.name{text-align:left}
 </table>
 </div>
 <div class="actions">
+<button class="secondary" id="generateCommentsBtn" disabled type="button">Generate Comments</button>
 <button class="secondary" disabled="" id="previewBtn">Preview Result</button>
 <button class="danger" disabled="" id="finalizeBtn">Finalize Class Result</button>
 </div>
+</section>
+<section class="review-card" id="missingIdentityRecovery" style="margin-top:18px">
+  <div class="review-head"><div><h3>Restore Missing Student Names</h3><p>Compare each student's saved subject scores below with the teacher's original scoresheet. Enter a name only after you have confirmed the match. The existing Student ID, class and results are retained.</p></div><span class="note" id="identityRecoveryCount">Load a class result first.</span></div>
+  <div class="table-wrap"><table><thead><tr><th>S/N</th><th>EXISTING STUDENT ID</th><th>SAVED SUBJECT SCORES</th><th>CONFIRMED STUDENT NAME</th><th>ACTION</th></tr></thead><tbody id="missingIdentityBody"><tr><td colspan="5" class="empty">No class result loaded.</td></tr></tbody></table></div>
+  <p class="note">Admission number is optional. Leaving it blank preserves any admission number already stored. This tool updates only the existing student's name fields; it does not create a new profile or change scores.</p>
 </section>
 <p class="note">
     Subject teachers do not use this page to review the full class result.
@@ -712,6 +718,8 @@ function updateSummary(students,status){
 
   document.getElementById("finalizeBtn").disabled=!canFinalize;
   document.getElementById("previewBtn").disabled=students.length===0;
+  const generate=document.getElementById("generateCommentsBtn");
+  if(generate) generate.disabled=students.length===0 || complete!==students.length;
 }
 
 let currentStudents=[];
@@ -850,6 +858,39 @@ async function saveSubjectRegister(){
   }catch(e){if(status)status.textContent=e.message;}
 }
 
+function renderMissingIdentityRecovery(students){
+  const body=document.getElementById("missingIdentityBody");
+  const missing=(students||[]).filter(s=>!(String(s.studentName||s.name||s.fullName||"").trim()) || /^(unnamed student|student result)$/i.test(String(s.studentName||s.name||s.fullName||"").trim()));
+  document.getElementById("identityRecoveryCount").textContent=`${missing.length} student(s) need name identification`;
+  if(!missing.length){body.innerHTML="<tr><td colspan='5' class='empty'>No unnamed students in this class result.</td></tr>";return;}
+  body.innerHTML="";
+  missing.forEach((student,index)=>{
+    const id=getStudentId(student);
+    const scores=subjectRows(student).map(r=>`${r.subject||"Subject"}: ${r.ca??"—"} + ${r.exam??"—"} = ${r.total??((Number(r.ca||0)+Number(r.exam||0))||"—")}`).join("<br>");
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${index+1}</td><td><strong>${escapeHtml(id||"Student ID unavailable")}</strong></td><td style="min-width:230px">${scores||"No saved subject scores"}</td><td style="min-width:190px"><input type="text" maxlength="180" placeholder="Enter confirmed full name" data-identity-name="${escapeHtml(id)}" style="width:100%;padding:9px;border:1px solid #d8d2c4;border-radius:6px"></td><td><button type="button" class="secondary" data-restore-identity="${escapeHtml(id)}" ${id?"":"disabled"}>Save name</button><small class="note" data-identity-status="${escapeHtml(id)}" aria-live="polite"></small></td>`;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll("[data-restore-identity]").forEach(button=>button.addEventListener("click",async()=>{
+    const id=button.dataset.restoreIdentity;
+    const input=body.querySelector(`[data-identity-name="${CSS.escape(id)}"]`);
+    const status=body.querySelector(`[data-identity-status="${CSS.escape(id)}"]`);
+    const name=String(input?.value||"").trim();
+    if(!name){status.textContent="Enter the confirmed name first.";return;}
+    if(!confirm(`Restore ${name} to existing Student ID ${id}? Only identity name fields will be updated. Scores and results will not change.`))return;
+    button.disabled=true;status.textContent="Saving…";
+    try{
+      const saved=await worker("save_student_identity_manually",{studentId:id,studentName:name,admissionNumber:""});
+      const updated=saved.studentName||name;
+      const target=currentStudents.find(s=>String(getStudentId(s))===String(id));
+      if(target){target.studentName=updated;target.name=updated;target.fullName=updated;}
+      status.textContent="Saved. Student Management will use the restored name.";
+      renderStudents(currentStudents);
+      renderMissingIdentityRecovery(currentStudents);
+    }catch(error){status.textContent=error.message||"Save failed.";button.disabled=false;}
+  }));
+}
+
 async function loadClassResults(){
   const className=
     document.getElementById("classSelect").value;
@@ -910,6 +951,7 @@ async function loadClassResults(){
       "Review subject scores for the selected class. Control and Management can review and approve; Class Teachers review their assigned class.";
 
     renderStudents(currentStudents);
+    renderMissingIdentityRecovery(currentStudents);
     updateSummary(currentStudents,status);
 
     setStatus(
@@ -920,6 +962,7 @@ async function loadClassResults(){
   }catch(error){
     currentStudents=[];
     renderStudents([]);
+    renderMissingIdentityRecovery([]);
     updateSummary([],"Not Loaded");
 
     setStatus(
@@ -1091,6 +1134,19 @@ async function finalizeClass(){
     button.textContent="Finalize Class Result";
   }
 }
+
+document.getElementById("generateCommentsBtn")?.addEventListener("click",async()=>{
+  if(!currentClass || !currentStudents.length || currentStudents.some(s=>!isComplete(s))){setStatus("Comments are locked until every student has completed all expected subjects.",true);return;}
+  const button=document.getElementById("generateCommentsBtn");
+  if(!confirm("Generate the official comments for every student in this class? Existing generated comments will be replaced."))return;
+  button.disabled=true;button.textContent="Generating...";
+  try{
+    const data=await worker("generate_class_result_comments",{className:currentClass,term:currentTerm,session:currentSession,school:window.reviewSchool||""});
+    setStatus(data.message||"Comments generated.");
+    await loadClassResults();
+  }catch(e){setStatus(e.message,true);}
+  finally{button.textContent="Generate Comments";button.disabled=currentStudents.length===0||currentStudents.some(s=>!isComplete(s));}
+});
 
 document.getElementById("saveSharedSettings")?.addEventListener("click",async()=>{
   const button=document.getElementById("saveSharedSettings"), status=document.getElementById("sharedSettingsStatus");

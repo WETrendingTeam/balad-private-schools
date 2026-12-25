@@ -2145,6 +2145,20 @@ Open →
   </div>
   <div id="studentRecoveryStatus" role="status" style="margin-top:12px"></div>
  </div>
+ <div class="panel" style="max-width:900px;margin-top:22px">
+  <h2>Student Name &amp; Admission Recovery</h2>
+  <p>Searches only the selected existing student profile and result records linked to its Student ID. It does not scan the whole database.</p>
+  <div class="field" style="margin-top:14px">
+   <label for="identityRecoveryStudentId">Existing Student ID</label>
+   <input class="input" id="identityRecoveryStudentId" value="STU-MX8SYDXJ-83X3C" autocomplete="off" />
+  </div>
+  <div class="actions" style="margin-top:12px">
+   <button class="btn primary" id="previewIdentityRecoveryBtn" type="button">Find student identity</button>
+   <button class="btn" id="applyIdentityRecoveryBtn" type="button" disabled>Restore missing details</button>
+  </div>
+  <div id="identityRecoveryPreview" style="margin-top:16px"></div>
+  <div id="identityRecoveryStatus" role="status" style="margin-top:12px"></div>
+ </div>
 </section>
 
 <section class="page-section" id="section-audit">
@@ -3142,6 +3156,43 @@ async function applyStudentRecovery(){
 }
 document.getElementById("previewStudentRecoveryBtn")?.addEventListener("click",previewStudentRecovery);
 document.getElementById("applyStudentRecoveryBtn")?.addEventListener("click",applyStudentRecovery);
+
+let __baladIdentityRecoveryPreview = null;
+async function previewIdentityRecovery(){
+ const id=document.getElementById("identityRecoveryStudentId").value.trim();
+ const status=document.getElementById("identityRecoveryStatus");
+ const output=document.getElementById("identityRecoveryPreview");
+ const apply=document.getElementById("applyIdentityRecoveryBtn");
+ __baladIdentityRecoveryPreview=null; apply.disabled=true; output.innerHTML="";
+ if(!id){status.textContent="Enter the existing Student ID.";return;}
+ status.textContent="Checking the profile and linked result records…";
+ try{
+  const d=await worker("recover_student_identity",{studentId:id});
+  __baladIdentityRecoveryPreview=d;
+  const esc=v=>String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  output.innerHTML=`<div class="notice"><p><strong>Student ID:</strong> ${esc(d.studentId)}</p><p><strong>Class:</strong> ${esc(d.className||"Not recorded")}</p><p><strong>Linked result records found:</strong> ${Number(d.resultRecordsMatched||0)}</p><p><strong>Current name:</strong> ${esc(d.existingName||"Missing")}</p><p><strong>Recovered name:</strong> ${esc(d.recoveredName||"No unique match")}</p><p><strong>Current admission number:</strong> ${esc(d.existingAdmission||"Missing")}</p><p><strong>Recovered admission number:</strong> ${esc(d.recoveredAdmissionNumber||"No unique match")}</p><p><strong>Result:</strong> ${esc(d.message)}</p></div>`;
+  if(d.conflicts&&(d.conflicts.names?.length||d.conflicts.admissionNumbers?.length)){
+   output.innerHTML+=`<p class="student-import-error">Conflicting identity values found. No automatic restoration is allowed.</p>`;
+  }
+  apply.disabled=!d.safeToRestore;
+  status.textContent=d.safeToRestore?"Review the recovered details, then choose Restore missing details.":"Preview finished. No database changes were made.";
+ }catch(e){status.textContent=e.message||String(e);}
+}
+async function applyIdentityRecovery(){
+ const d=__baladIdentityRecoveryPreview;
+ const status=document.getElementById("identityRecoveryStatus");
+ if(!d||!d.safeToRestore){status.textContent="Run a successful identity preview first.";return;}
+ if(!confirm(`Restore the missing name/admission details for ${d.studentId}? Existing profile fields, results, scores and comments will remain unchanged.`))return;
+ status.textContent="Restoring missing identity fields…";
+ try{
+  const result=await worker("recover_student_identity",{studentId:d.studentId,confirmRestore:true});
+  status.textContent=result.message||"Identity recovery completed.";
+  document.getElementById("applyIdentityRecoveryBtn").disabled=true;
+  await previewIdentityRecovery();
+ }catch(e){status.textContent=e.message||String(e);}
+}
+document.getElementById("previewIdentityRecoveryBtn")?.addEventListener("click",previewIdentityRecovery);
+document.getElementById("applyIdentityRecoveryBtn")?.addEventListener("click",applyIdentityRecovery);
 
 /*
 ==================================================

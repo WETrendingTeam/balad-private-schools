@@ -877,14 +877,14 @@ function renderMissingIdentityRecovery(students){
     const status=body.querySelector(`[data-identity-status="${CSS.escape(id)}"]`);
     const name=String(input?.value||"").trim();
     if(!name){status.textContent="Enter the confirmed name first.";return;}
-    if(!confirm(`Restore ${name} to existing Student ID ${id}? Only identity name fields will be updated. Scores and results will not change.`))return;
+    if(!confirm(`Restore ${name} to existing Student ID ${id}? The confirmed name and any missing class assignment will be restored on the existing profile. Scores and results will not change.`))return;
     button.disabled=true;status.textContent="Saving…";
     try{
-      const saved=await worker("save_student_identity_manually",{studentId:id,studentName:name,admissionNumber:""});
+      const saved=await worker("save_student_identity_manually",{studentId:id,studentName:name,admissionNumber:"",className:currentClass,school:currentPayload?.school||window.reviewSchool||""});
       const updated=saved.studentName||name;
       const target=currentStudents.find(s=>String(getStudentId(s))===String(id));
       if(target){target.studentName=updated;target.name=updated;target.fullName=updated;}
-      status.textContent="Saved. Student Management will use the restored name.";
+      status.textContent="Saved. The name and missing class assignment were restored. Refresh Student Management to check the class list.";
       renderStudents(currentStudents);
       renderMissingIdentityRecovery(currentStudents);
     }catch(error){status.textContent=error.message||"Save failed.";button.disabled=false;}

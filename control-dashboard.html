@@ -3170,10 +3170,8 @@ async function previewIdentityRecovery(){
   const d=await worker("recover_student_identity",{studentId:id});
   __baladIdentityRecoveryPreview=d;
   const esc=v=>String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  output.innerHTML=`<div class="notice"><p><strong>Student ID:</strong> ${esc(d.studentId)}</p><p><strong>Class:</strong> ${esc(d.className||"Not recorded")}</p><p><strong>Linked result records found:</strong> ${Number(d.resultRecordsMatched||0)}</p><p><strong>Current name:</strong> ${esc(d.existingName||"Missing")}</p><p><strong>Recovered name:</strong> ${esc(d.recoveredName||"No unique match")}</p><p><strong>Current admission number:</strong> ${esc(d.existingAdmission||"Missing")}</p><p><strong>Recovered admission number:</strong> ${esc(d.recoveredAdmissionNumber||"No unique match")}</p><p><strong>Result:</strong> ${esc(d.message)}</p></div>`;
-  if(d.conflicts&&(d.conflicts.names?.length||d.conflicts.admissionNumbers?.length)){
-   output.innerHTML+=`<p class="student-import-error">Conflicting identity values found. No automatic restoration is allowed.</p>`;
-  }
+  const listCandidates=(label,values)=>`<div style="margin-top:10px"><strong>${label} (${values.length})</strong>${values.length?`<ul>${values.map(v=>`<li>${esc(v)}</li>`).join("")}</ul>`:`<p>None found</p>`}</div>`;
+  output.innerHTML=`<div class="notice"><p><strong>Student ID:</strong> ${esc(d.studentId)}</p><p><strong>Class:</strong> ${esc(d.className||"Not recorded")}</p><p><strong>Linked result records:</strong> ${Number(d.resultRecordsMatched||0)}</p><p><strong>Linked attendance records:</strong> ${Number(d.attendanceRecordsMatched||0)}</p><p><strong>Current name:</strong> ${esc(d.existingName||"Missing")}</p>${listCandidates("Names found",d.nameCandidates||[])}<p><strong>Current admission number:</strong> ${esc(d.existingAdmission||"Missing")}</p>${listCandidates("Admission numbers found",d.admissionCandidates||[])}<p><strong>Result:</strong> ${esc(d.message)}</p></div>`;
   apply.disabled=!d.safeToRestore;
   status.textContent=d.safeToRestore?"Review the recovered details, then choose Restore missing details.":"Preview finished. No database changes were made.";
  }catch(e){status.textContent=e.message||String(e);}
